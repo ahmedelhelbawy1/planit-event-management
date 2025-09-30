@@ -17,7 +17,7 @@ const vendorSchema = new mongoose.Schema(
     email: { type: String, required: true, unique: true, lowercase: true },
     passwordHash: { type: String, required: true },
     role: { type: String, enum: ['vendor'], default: 'vendor' },
-    category: { type: [String], enum: ['bazar', 'workShop', 'trip', 'confrence', 'booth'], default: 'booth' },
+    category: { type: [String], enum: ['bazar', 'workShop', 'trip', 'confrence', 'booth'], default: ['booth'] },
   },
   { timestamps: true }
 );

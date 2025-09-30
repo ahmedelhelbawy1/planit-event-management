@@ -1,5 +1,7 @@
+// filepath: c:\Users\HASSAN\Desktop\login\ACL\src\controller\userController.js
 import Joi from 'joi';
-import { User } from '../models/user.js';
+import { User } from '../modules/user.js';
+import mongoose from 'mongoose';
 
 // // validation schema for creating/updating a perk
 // const perkSchema = Joi.object({
@@ -16,14 +18,14 @@ import { User } from '../models/user.js';
 
 // }); 
 
-  
+
 
 
 
 // Get a single perk by ID 
 export async function getUser(req, res, next) {
   try {
-    const user = await user.findById(req.params.id);
+    const user = await User.findById(req.params.id);
     console.log(user);
     if (!user) return res.status(404).json({ message: 'user not found' });
     res.json({ user });
@@ -34,7 +36,7 @@ export async function getUser(req, res, next) {
 // get all perks
 export async function getAllUsers(req, res, next) {
   try {
-    const user = await user.find().sort({ createdAt: -1 });
+    const user = await User.find();
     res.json(user);
   } catch (err) { next(err); }
 }
@@ -46,7 +48,7 @@ export async function createUser(req, res, next) {
     // const { value, error } = perkSchema.validate(req.body);
     if (error) return res.status(400).json({ message: error.message });
      // ...value spreads the validated fields
-    const doc = await user.create({ ...value});
+    const doc = await User.create({ ...value});
     res.status(201).json({ user: doc });
   } catch (err) {
     if (err.code === 11000) return res.status(409).json({ message: 'Duplicate user found' });
@@ -58,8 +60,8 @@ export async function createUser(req, res, next) {
 export async function updateUser(req, res, next) {
   //{new:true, runValidators:true}
   const updatData = req.body;
-  
-  const doc = await user.findByIdAndUpdate(req.params.id, updatData);
+
+  const doc = await User.findByIdAndUpdate(req.params.id, updatData);
   if (!doc) {
     return res.status(404).json({ message: 'Perk not found' });
   }
@@ -69,9 +71,9 @@ export async function updateUser(req, res, next) {
 
 
 // Delete a perk by ID
-export async function deletePerk(req, res, next) {
+export async function deleteUser(req, res, next) {
   try {
-    const doc = await user.findByIdAndDelete(req.params.id);
+    const doc = await User.findByIdAndDelete(req.params.id);
     if (!doc) return res.status(404).json({ message: 'Perk not found' });
     res.json({ ok: true });
   } catch (err) { next(err); }

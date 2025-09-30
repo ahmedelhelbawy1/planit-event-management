@@ -1,6 +1,7 @@
+// filepath: c:\Users\HASSAN\Desktop\login\ACL\src\app.js
 import express from 'express';
 import morgan from 'morgan';
-import perkRoutes from './routes/routes.js';
+import router from './routes/routes.js';
 
 const app = express();
 
@@ -8,7 +9,7 @@ app.use(morgan('dev'));
 app.use(express.json());
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
-app.use('/api/student', router);
+app.use('/api/users',router);
 
 // Not found
 app.use((req, res, next) => {
