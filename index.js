@@ -1,21 +1,14 @@
-// Import the express module
-const express = require('express');
+import dotenv from 'dotenv';
+dotenv.config();
+import app from './app.js';
+import { connectDB } from './config/db.js';
 
-// Create an instance of the Express application
-const app = express();
+const PORT = process.env.PORT || 4000;
 
-// Define the port to run the server on
-// It uses the environment variable PORT if available, otherwise defaults to 3000
-const port = process.env.PORT || 3000;
-
-// Define a route handler for the root path ('/')
-// This function runs when a GET request is made to http://localhost:3000/
-app.get('/', (req, res) => {
-  // Send the "Hello World!" text as the response
-  res.send('Hello World!');
-});
-
-// Start the server and listen for connections
-app.listen(port, () => {
-  console.log(`Express server listening at http://localhost:${port}`);
-});
+async function bootstrap() {
+  await connectDB();
+  app.listen(PORT, () => {
+    console.log(`API listening on http://localhost:${PORT}`);
+  });
+}
+bootstrap();
