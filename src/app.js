@@ -1,7 +1,7 @@
 // filepath: c:\Users\HASSAN\Desktop\login\ACL\src\app.js
 import express from 'express';
 import morgan from 'morgan';
-import router from './routes/routes.js';
+import router from './routes/events.js';
 
 const app = express();
 
