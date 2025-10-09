@@ -5,9 +5,10 @@ import dotenv from 'dotenv';
 import connectDB from './config/db.js';
 import authRoutes from './routes/auth.js';
 import eventRoutes from './routes/events.js';
+import userRoutes from './routes/user.js';
 
 dotenv.config();
-
+dotenv.config({ path: '../.env' }); 
 const app = express();
 
 // Connect to MongoDB
@@ -20,6 +21,7 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Routes
+app.use('/api/users', userRoutes); 
 app.use('/api/auth', authRoutes);
 app.use('/api/events', eventRoutes);
 
