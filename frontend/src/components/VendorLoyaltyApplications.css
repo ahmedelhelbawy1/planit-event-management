@@ -1,0 +1,4 @@
+.vendor-loyalty-apps { max-width: 900px; margin: 20px auto; padding: 16px; }
+.application-card { background: #fff; border: 1px solid #e6e6e6; padding: 12px; margin-bottom: 10px; border-radius: 6px; }
+.application-card .rejected { color: #7a1730; margin-top: 6px; }
+.error { color: #7a1730; }
