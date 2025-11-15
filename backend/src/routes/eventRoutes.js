@@ -20,6 +20,8 @@ import {
   getGymSessions,
   updateGymSession,
   deleteGymSession,
+  cancelGymSession,
+  reopenGymSession,
   getAllEvents,
   publishWorkshop,
   rejectWorkshop,
@@ -39,14 +41,16 @@ import {
   getAllPlatformBoothApplications,
   acceptPlatformBoothApplication,
   rejectPlatformBoothApplication,
-  getAcceptedPlatformBooths,
-  updateWorkshopAccessControl,
-  updateTripAccessControl,
-  updateBazaarAccessControl,
-  updateConferenceAccessControl,
-  updateGymSessionAccessControl
+  uploadBoothAttendeeIds,
+  getAcceptedPlatformBooths
 } from '../controllers/eventController.js';
+import { getFavoriteStatus } from '../controllers/eventController.js';
+import { addFavorite, removeFavorite, getFavorites } from '../controllers/eventController.js';
 import { authenticate, requireEventsOffice, optionalAuth } from '../middleware/auth.js';
+import { generateEventQRCode, verifyVisitToken } from '../controllers/qrController.js';
+import multer from 'multer';
+import fs from 'fs';
+import path from 'path';
 
 const router = express.Router();
 
@@ -68,11 +72,6 @@ router.delete('/workshops/:id', authenticate, deleteWorkshop);
 router.post('/workshops/:id/publish', authenticate, requireEventsOffice, publishWorkshop);
 router.post('/workshops/:id/reject', authenticate, requireEventsOffice, rejectWorkshop);
 router.post('/workshops/:id/request-edits', authenticate, requireEventsOffice, requestWorkshopEdits);
-router.put('/workshops/:id/access-control', authenticate, requireEventsOffice, updateWorkshopAccessControl);
-router.put('/trips/:id/access-control', authenticate, requireEventsOffice, updateTripAccessControl);
-router.put('/bazaars/:id/access-control', authenticate, requireEventsOffice, updateBazaarAccessControl);
-router.put('/conferences/:id/access-control', authenticate, requireEventsOffice, updateConferenceAccessControl);
-router.put('/gym-sessions/:id/access-control', authenticate, requireEventsOffice, updateGymSessionAccessControl);
 
 // Registration routes (optional authentication - users can register with just email/name/id)
 router.post('/workshops/:id/register', optionalAuth, registerForWorkshop);
@@ -95,6 +94,36 @@ router.post('/bazaars/:bazaarId/applications/:applicationId/reject', authenticat
 // Platform booth application routes
 router.post('/platform-booths/apply', authenticate, applyForPlatformBooth);
 router.get('/my-platform-booth-applications', authenticate, getMyPlatformBoothApplications);
+// Multer storage for booth uploads (files will be stored under uploads/booths/:vendorId/:applicationId)
+const boothStorage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    try {
+      const vendorId = req.user ? req.user.id : 'anonymous';
+      const appId = req.params.id || 'unknown';
+      const dest = path.join(process.cwd(), 'uploads', 'booths', vendorId, appId);
+      fs.mkdirSync(dest, { recursive: true });
+      cb(null, dest);
+    } catch (err) {
+      cb(err);
+    }
+  },
+  filename: function (req, file, cb) {
+    const safe = file.originalname.replace(/[^a-z0-9.-]/gi, '_');
+    cb(null, `${Date.now()}-${safe}`);
+  }
+});
+
+const boothUpload = multer({ storage: boothStorage });
+
+// Vendor uploads attendee ID files for their own platform booth application
+router.post('/platform-booths/:id/attendees/upload', authenticate, boothUpload.any(), uploadBoothAttendeeIds);
+
+// Favorites routes for eligible users (students/staff/ta/professors)
+router.post('/favorites/:eventType/:id', authenticate, addFavorite);
+router.delete('/favorites/:eventType/:id', authenticate, removeFavorite);
+router.get('/favorites', authenticate, getFavorites);
+// Check favorite status for a specific event
+router.get('/favorites/:eventType/:id/status', authenticate, getFavoriteStatus);
 
 // Platform booth application management routes (Events Office/Admin only)
 router.get('/platform-booth-applications/all', authenticate, getAllPlatformBoothApplications);
@@ -104,6 +133,13 @@ router.post('/platform-booth-applications/:applicationId/reject', authenticate, 
 // Protected mutation routes for Events Office (authentication + Events Office role)
 router.use(authenticate);
 router.use(requireEventsOffice);
+
+// Endpoint to generate QR codes for events (bazaars or conferences)
+router.post('/bazaars/:id/qrcode', generateEventQRCode);
+router.post('/conferences/:id/qrcode', generateEventQRCode);
+
+// Public endpoint to verify QR visit tokens
+router.get('/visit/verify', verifyVisitToken);
 
 // Bazaar routes
 router.post('/bazaars', createBazaar);
@@ -124,5 +160,9 @@ router.delete('/conferences/:id', deleteConference);
 router.post('/gym-sessions', createGymSession);
 router.put('/gym-sessions/:id', updateGymSession);
 router.delete('/gym-sessions/:id', deleteGymSession);
+  router.post('/gym-sessions/:id/cancel', cancelGymSession);
+  router.post('/gym-sessions/:id/reopen', reopenGymSession);
+
+// (moved earlier) vendor upload route is registered above before EventsOffice-only middleware
 
 export default router;

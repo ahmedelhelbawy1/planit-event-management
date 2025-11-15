@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { eventAPI } from '../services/api';
 import './VendorDashboard.css';
+import { authAPI } from '../services/api';
 
 const VendorDashboard = ({ user }) => {
   const [activeTab, setActiveTab] = useState('upcoming-bazaars');
   const [bazaars, setBazaars] = useState([]);
   const [myApplications, setMyApplications] = useState({ upcoming: [], past: [] });
+  const [loyaltyApplications, setLoyaltyApplications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [applyingTo, setApplyingTo] = useState(null);
   const [applicationData, setApplicationData] = useState({
@@ -32,6 +34,14 @@ const VendorDashboard = ({ user }) => {
       // Load my applications
       const appsResponse = await eventAPI.getMyBazaarApplications(token);
       setMyApplications(appsResponse.data);
+      // Load my loyalty applications
+      try {
+        const loyResp = await eventAPI.getMyLoyaltyApplications(token);
+        setLoyaltyApplications(loyResp.data ? loyResp.data.applications || [] : []);
+      } catch (e) {
+        console.debug('Failed to load loyalty applications', e);
+        setLoyaltyApplications([]);
+      }
     } catch (error) {
       console.error('Error loading data:', error);
       showMessage('error', 'Failed to load data');
@@ -243,6 +253,38 @@ const VendorDashboard = ({ user }) => {
           })}
         </div>
       )}
+      {/* Loyalty Applications */}
+      <h3 style={{ marginTop: 20 }}>Loyalty Program Applications</h3>
+      {loyaltyApplications.length === 0 ? (
+        <div className="no-applications">
+          <p>No loyalty program applications.</p>
+        </div>
+      ) : (
+        <div className="applications-grid">
+          {loyaltyApplications.map((app) => {
+            const statusColors = { pending: '#ffc107', accepted: '#28a745', rejected: '#dc3545' };
+            const color = statusColors[app.status] || '#6c757d';
+            const text = app.status.charAt(0).toUpperCase() + app.status.slice(1);
+            return (
+              <div key={app._id} className="application-card">
+                <div className="application-header">
+                  <h3>{app.vendorName || 'My Application'}</h3>
+                  <span className="status-badge" style={{ backgroundColor: color }}>{text}</span>
+                </div>
+                <div className="application-details">
+                  <p><strong>Discount:</strong> {app.discountRate}%</p>
+                  <p><strong>Promo Code:</strong> {app.promoCode || '—'}</p>
+                  <p><strong>Applied On:</strong> {app.appliedAt ? new Date(app.appliedAt).toLocaleString() : '—'}</p>
+                  <p><strong>Terms:</strong> <small>{app.terms || '—'}</small></p>
+                  {app.status === 'rejected' && app.rejectionReason && (
+                    <div style={{ marginTop: 8, color: '#7a1730' }}><strong>Rejection reason:</strong> {app.rejectionReason}</div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 
@@ -257,9 +299,69 @@ const VendorDashboard = ({ user }) => {
   return (
     <div className="vendor-dashboard">
       <div className="dashboard-header">
-        <h1>Welcome, {user.companyName || user.username}!</h1>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+          {user.logoUrl && (
+            <img src={(user.logoUrl && user.logoUrl.startsWith('/')) ? `http://localhost:4000${user.logoUrl}` : user.logoUrl} alt="Company Logo" style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 8 }} />
+          )}
+          <h1>Welcome, {user.companyName || user.username}!</h1>
+        </div>
         <p>Vendor Dashboard - Apply to bazaars and manage your applications</p>
       </div>
+
+      {/* Vendor upload documents */}
+      {user.userType === 'Vendor' && (
+        <div className="vendor-verification">
+          <h3>Upload Company Documents</h3>
+          <p>Upload a logo and tax card to verify your company. Admin will review and mark your company as verified.</p>
+          <div className="upload-row">
+            <div className="upload-field">
+              <label className="file-label">Logo (PNG, JPG)
+                <input type="file" id="logoInput" accept="image/*" className="file-input" />
+              </label>
+            </div>
+
+            <div className="upload-field">
+              <label className="file-label">Tax Card (PDF, PNG, JPG)
+                <input type="file" id="taxCardInput" accept="application/pdf,image/*" className="file-input" />
+              </label>
+            </div>
+
+            <div className="upload-action">
+              <button
+                className="upload-docs-button"
+                onClick={async () => {
+                  const logoEl = document.getElementById('logoInput');
+                  const taxEl = document.getElementById('taxCardInput');
+                  const formData = new FormData();
+                  if (logoEl && logoEl.files && logoEl.files.length > 0) formData.append('logo', logoEl.files[0]);
+                  if (taxEl && taxEl.files && taxEl.files.length > 0) formData.append('taxCard', taxEl.files[0]);
+                  if (!formData.has('logo') && !formData.has('taxCard')) {
+                    alert('Please select at least one file to upload');
+                    return;
+                  }
+                  try {
+                    const token = localStorage.getItem('token');
+                    const resp = await authAPI.uploadVendorDocs(formData, token);
+                    // Update local user
+                    const updatedUser = resp.data.user;
+                    const raw = localStorage.getItem('user');
+                    if (raw) {
+                      const u = JSON.parse(raw);
+                      const merged = { ...u, ...updatedUser };
+                      localStorage.setItem('user', JSON.stringify(merged));
+                    }
+                    window.location.reload();
+                  } catch (err) {
+                    alert(err.message || 'Failed to upload files');
+                  }
+                }}
+              >
+                Upload
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="dashboard-tabs">
         <button

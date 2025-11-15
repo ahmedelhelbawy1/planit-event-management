@@ -132,6 +132,28 @@ export const authAPI = {
       throw error.response?.data || error.message;
     }
   }
+  ,
+  // Resend verification email
+  resendVerification: async (email) => {
+    try {
+      const response = await api.post('/auth/resend-verification', { email });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  }
+  ,
+  // Upload vendor documents (logo and tax card) - multipart/form-data
+  uploadVendorDocs: async (formData, token) => {
+    try {
+      const response = await api.post('/auth/vendor/upload-docs', formData, {
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  }
 };
 
 // Health check
@@ -402,11 +424,77 @@ export const eventAPI = {
       throw error.response?.data || error.message;
     }
   },
+  cancelGymSession: async (id, token) => {
+    try {
+      const response = await api.post(`/events/gym-sessions/${id}/cancel`, {}, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+  reopenGymSession: async (id, token) => {
+    try {
+      const response = await api.post(`/events/gym-sessions/${id}/reopen`, {}, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
 
   // Get all events
   getAllEvents: async (token) => {
     try {
       const response = await api.get('/events/all', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Favorites
+  addFavorite: async (eventType, id, token) => {
+    try {
+      const response = await api.post(`/events/favorites/${eventType}/${id}`, {}, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  removeFavorite: async (eventType, id, token) => {
+    try {
+      const response = await api.delete(`/events/favorites/${eventType}/${id}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  getFavorites: async (token) => {
+    try {
+      const response = await api.get('/events/favorites', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Check favorite status for a specific event
+  getFavoriteStatus: async (eventType, id, token) => {
+    try {
+      const response = await api.get(`/events/favorites/${eventType}/${id}/status`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       return response.data;
@@ -594,13 +682,35 @@ export const eventAPI = {
       throw error.response?.data || error.message;
     }
   },
-
-  // ==================== Certificate Functions ====================
+  uploadPlatformBoothAttendees: async (applicationId, formData, token) => {
+    try {
+      const response = await api.post(`/events/platform-booths/${applicationId}/attendees/upload`, formData, {
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
   
-  // Send workshop certificate to attendee
-  sendWorkshopCertificate: async (workshopId, registrationId, token) => {
+  // Loyalty partners (GUC loyalty program)
+  getLoyaltyPartners: async (token, page = 1, limit = 10, includeInactive = false) => {
     try {
-      const response = await api.post(`/events/workshops/${workshopId}/certificate/${registrationId}/send`, {}, {
+      const params = { page, limit };
+      if (includeInactive) params.includeInactive = true;
+      const response = await api.get('/loyalty/partners', {
+        headers: { Authorization: `Bearer ${token}` },
+        params
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  createLoyaltyPartner: async (payload, token) => {
+    try {
+      const response = await api.post('/loyalty/partners', payload, {
         headers: { Authorization: `Bearer ${token}` }
       });
       return response.data;
@@ -609,12 +719,9 @@ export const eventAPI = {
     }
   },
 
-  // ==================== Access Control Functions ====================
-  
-  // Update workshop access control (Events Office only)
-  updateWorkshopAccessControl: async (workshopId, accessControl, token) => {
+  updateLoyaltyPartner: async (id, payload, token) => {
     try {
-      const response = await api.put(`/events/workshops/${workshopId}/access-control`, accessControl, {
+      const response = await api.put(`/loyalty/partners/${id}`, payload, {
         headers: { Authorization: `Bearer ${token}` }
       });
       return response.data;
@@ -623,10 +730,9 @@ export const eventAPI = {
     }
   },
 
-  // Update trip access control (Events Office only)
-  updateTripAccessControl: async (tripId, accessControl, token) => {
+  deleteLoyaltyPartner: async (id, token) => {
     try {
-      const response = await api.put(`/events/trips/${tripId}/access-control`, accessControl, {
+      const response = await api.delete(`/loyalty/partners/${id}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       return response.data;
@@ -634,11 +740,10 @@ export const eventAPI = {
       throw error.response?.data || error.message;
     }
   },
-
-  // Update bazaar access control (Events Office only)
-  updateBazaarAccessControl: async (bazaarId, accessControl, token) => {
+  // Vendor apply for loyalty partnership
+  applyForLoyalty: async (payload, token) => {
     try {
-      const response = await api.put(`/events/bazaars/${bazaarId}/access-control`, accessControl, {
+      const response = await api.post('/loyalty/apply', payload, {
         headers: { Authorization: `Bearer ${token}` }
       });
       return response.data;
@@ -646,11 +751,10 @@ export const eventAPI = {
       throw error.response?.data || error.message;
     }
   },
-
-  // Update conference access control (Events Office only)
-  updateConferenceAccessControl: async (conferenceId, accessControl, token) => {
+  // Vendor: get my loyalty applications
+  getMyLoyaltyApplications: async (token) => {
     try {
-      const response = await api.put(`/events/conferences/${conferenceId}/access-control`, accessControl, {
+      const response = await api.get('/loyalty/my-applications', {
         headers: { Authorization: `Bearer ${token}` }
       });
       return response.data;
@@ -658,36 +762,51 @@ export const eventAPI = {
       throw error.response?.data || error.message;
     }
   },
-
-  // Update gym session access control (Events Office only)
-  updateGymSessionAccessControl: async (gymSessionId, accessControl, token) => {
+  // EventsOffice/Admin: list applications
+  getLoyaltyApplications: async (status = 'pending', token) => {
     try {
-      const response = await api.put(`/events/gym-sessions/${gymSessionId}/access-control`, accessControl, {
+      const params = { status };
+      const response = await api.get('/loyalty/applications', {
+        headers: { Authorization: `Bearer ${token}` },
+        params
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+  acceptLoyaltyApplication: async (id, token) => {
+    try {
+      const response = await api.post(`/loyalty/applications/${id}/accept`, {}, {
         headers: { Authorization: `Bearer ${token}` }
       });
       return response.data;
     } catch (error) {
       throw error.response?.data || error.message;
     }
-  }
+  },
+  rejectLoyaltyApplication: async (id, reason, token) => {
+    try {
+      const response = await api.post(`/loyalty/applications/${id}/reject`, { reason }, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
 };
 
 // Court API functions
 export const courtAPI = {
-  // Get all courts with optional filtering
+  // Get all courts
   getCourts: async (type = null, date = null) => {
     try {
-      let url = '/courts';
-      const params = [];
+      const params = {};
+      if (type) params.type = type;
+      if (date) params.date = date;
       
-      if (type) params.push(`type=${type}`);
-      if (date) params.push(`date=${date}`);
-      
-      if (params.length > 0) {
-        url += '?' + params.join('&');
-      }
-      
-      const response = await api.get(url);
+      const response = await api.get('/courts', { params });
       return response.data;
     } catch (error) {
       throw error.response?.data || error.message;
@@ -710,6 +829,31 @@ export const professorAPI = {
   getProfessors: async (token) => {
     try {
       const response = await api.get('/auth/professors', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  }
+};
+
+// Notifications API
+export const notificationsAPI = {
+  getNotifications: async (token) => {
+    try {
+      const response = await api.get('/notifications', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  markAsRead: async (id, token) => {
+    try {
+      const response = await api.post(`/notifications/${id}/read`, {}, {
         headers: { Authorization: `Bearer ${token}` }
       });
       return response.data;

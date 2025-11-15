@@ -12,6 +12,8 @@ const AdminPage = () => {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [loyaltyPending, setLoyaltyPending] = useState([]);
+  const [loyaltyPartners, setLoyaltyPartners] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState('all');
   const [sortBy, setSortBy] = useState('newest');
@@ -44,7 +46,25 @@ const AdminPage = () => {
       setUser(JSON.parse(userData));
     }
     loadUsers();
+    loadLoyalty();
   }, []);
+
+  const loadLoyalty = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      if (!token) return;
+      // pending applications
+      const respPending = await eventAPI.getLoyaltyApplications('pending', token);
+      const pendingApps = respPending && respPending.data ? respPending.data.applications || [] : [];
+      // approved partners
+      const respPartners = await eventAPI.getLoyaltyPartners(token, 1, 100, true);
+      const partners = respPartners && respPartners.data ? respPartners.data.partners || [] : [];
+      setLoyaltyPending(pendingApps);
+      setLoyaltyPartners(partners.filter(p => p.status === 'accepted'));
+    } catch (err) {
+      console.error('Failed to load loyalty applications', err);
+    }
+  };
 
   const loadUsers = async () => {
     try {
@@ -242,6 +262,12 @@ const AdminPage = () => {
           onClick={() => setActiveTab('booth-management')}
         >
           Booth Applications
+        </button>
+        <button
+          className={`tab-button ${activeTab === 'loyalty-management' ? 'active' : ''}`}
+          onClick={() => setActiveTab('loyalty-management')}
+        >
+          Loyalty Applications
         </button>
       </div>
 
@@ -549,6 +575,60 @@ const AdminPage = () => {
           </div>
         </div>
       )}
+          </div>
+        )}
+
+        {activeTab === 'loyalty-management' && (
+          <div className="loyalty-management">
+            <h2>Loyalty Program — Applications</h2>
+            <p>Review vendor applications for the loyalty program.</p>
+
+            <div className="applications-section">
+              <h3>Pending Applications</h3>
+              {loyaltyPending.length === 0 ? (
+                <div>No pending applications</div>
+              ) : (
+                loyaltyPending.map(a => (
+                  <div key={a._id} className="application-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div>
+                        <strong>{a.vendorName}</strong>
+                        <div>Discount: {a.discountRate}% — Promo: {a.promoCode || '—'}</div>
+                        <div><small>{a.terms || ''}</small></div>
+                      </div>
+                      <div>
+                        <button className="btn" onClick={async () => { if (!confirm('Accept this application?')) return; const token = localStorage.getItem('token'); await eventAPI.acceptLoyaltyApplication(a._id, token); await loadLoyalty(); }}>Accept</button>
+                        <button className="btn danger" style={{ marginLeft: 8 }} onClick={async () => { const reason = prompt('Enter rejection reason (optional)'); const token = localStorage.getItem('token'); await eventAPI.rejectLoyaltyApplication(a._id, reason || '', token); await loadLoyalty(); }}>Reject</button>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div style={{ marginTop: 20 }}>
+              <h3>Approved Partners</h3>
+              {loyaltyPartners.length === 0 ? (
+                <div>No approved partners</div>
+              ) : (
+                <div className="partners-list">
+                  <div className="table header">
+                    <div className="cell">Vendor</div>
+                    <div className="cell">Discount</div>
+                    <div className="cell">Promo</div>
+                    <div className="cell">Active</div>
+                  </div>
+                  {loyaltyPartners.map(p => (
+                    <div className="table row" key={p._id}>
+                      <div className="cell">{p.vendorName || '—'}</div>
+                      <div className="cell">{p.discountRate}%</div>
+                      <div className="cell">{p.promoCode || '—'}</div>
+                      <div className="cell">{p.isActive ? 'Yes' : 'No'}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>

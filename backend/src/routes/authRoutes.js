@@ -7,13 +7,37 @@ import {
   getAllUsers,
   login,
   approveUser,
+  resendVerification,
   rejectUser,
   deleteUser,
   createAdminUser,
   verifyEmail,
   getProfessors
 } from '../controllers/authController.js';
+import { uploadVendorDocuments } from '../controllers/authController.js';
 import { authenticate, requireAdmin } from '../middleware/auth.js';
+import multer from 'multer';
+import fs from 'fs';
+
+// Configure multer storage for vendor uploads
+const storage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    try {
+      const userId = req.user ? req.user._id : 'anonymous';
+      const dest = `uploads/vendors/${userId}`;
+      fs.mkdirSync(dest, { recursive: true });
+      cb(null, dest);
+    } catch (err) {
+      cb(err);
+    }
+  },
+  filename: function (req, file, cb) {
+    const safe = file.originalname.replace(/[^a-z0-9.-]/gi, '_');
+    cb(null, `${Date.now()}-${safe}`);
+  }
+});
+
+const upload = multer({ storage });
 
 const router = express.Router();
 
@@ -72,9 +96,18 @@ router.post('/create-admin', authenticate, requireAdmin, createAdminUser);
 // @access  Public
 router.get('/verify-email/:token', verifyEmail);
 
+// Resend verification email (accepts { email })
+router.post('/resend-verification', resendVerification);
+
 // @route   GET /api/auth/professors
 // @desc    Get all professor users
 // @access  Protected (Events Office only)
 router.get('/professors', authenticate, getProfessors);
+
+// Vendor upload documents (logo and tax card)
+router.post('/vendor/upload-docs', authenticate, upload.fields([
+  { name: 'logo', maxCount: 1 },
+  { name: 'taxCard', maxCount: 1 }
+]), uploadVendorDocuments);
 
 export default router;

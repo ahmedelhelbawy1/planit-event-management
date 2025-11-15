@@ -16,10 +16,6 @@ const conferenceSchema = new mongoose.Schema({
     type: Date,
     required: true
   },
-  registrationDeadline: {
-    type: Date,
-    required: true
-  },
   shortDescription: {
     type: String,
     required: true,
@@ -42,8 +38,18 @@ const conferenceSchema = new mongoose.Schema({
       validator: function(v) {
         return /^https?:\/\/.+/.test(v);
       },
-      message: 'Conference website link must be a valid URL starting with http:// or https://'
+      message: 'Please enter a valid URL starting with http:// or https://'
     }
+  },
+  accessControl: {
+    isRestricted: {
+      type: Boolean,
+      default: false
+    },
+    allowedUserTypes: [{
+      type: String,
+      enum: ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor']
+    }]
   },
   requiredBudget: {
     type: Number,
@@ -52,8 +58,8 @@ const conferenceSchema = new mongoose.Schema({
   },
   fundingSource: {
     type: String,
-    required: true,
-    enum: ['external', 'GUC']
+    enum: ['external', 'GUC'],
+    required: true
   },
   extraRequiredResources: {
     type: String,
@@ -64,6 +70,10 @@ const conferenceSchema = new mongoose.Schema({
   createdBy: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
+    required: true
+  },
+  registrationDeadline: {
+    type: Date,
     required: true
   },
   registrations: [{
@@ -91,18 +101,7 @@ const conferenceSchema = new mongoose.Schema({
       type: Date,
       default: Date.now
     }
-  }],
-  // Access control for event registration
-  accessControl: {
-    allowedUserTypes: [{
-      type: String,
-      enum: ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor']
-    }],
-    isRestricted: {
-      type: Boolean,
-      default: false
-    }
-  }
+  }]
 }, { timestamps: true });
 
 // Add validation to ensure end date is after start date
@@ -114,7 +113,7 @@ conferenceSchema.pre('save', function(next) {
   next();
 });
 
-// Method to check if user can register based on access control
+// Method to check if a user can register for this conference
 conferenceSchema.methods.canUserRegister = function(userType) {
   // If access is not restricted, all users can register
   if (!this.accessControl.isRestricted) {

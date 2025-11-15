@@ -6,6 +6,11 @@ import connectDB from './config/db.js';
 import authRoutes from './routes/authRoutes.js';
 import eventRoutes from './routes/eventRoutes.js';
 import courtRoutes from './routes/courtRoutes.js';
+import loyaltyRoutes from './routes/loyaltyRoutes.js';
+import notificationRoutes from './routes/notificationRoutes.js';
+import http from 'http';
+import { Server } from 'socket.io';
+import { setIO } from './utils/socket.js';
 
 // Load environment variables
 dotenv.config();
@@ -20,6 +25,8 @@ app.use(cors());
 app.use(morgan('dev'));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+// Serve uploaded files
+app.use('/uploads', express.static('uploads'));
 
 
 // Root route
@@ -61,6 +68,8 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/events', eventRoutes);
 app.use('/api/courts', courtRoutes);
+app.use('/api/loyalty', loyaltyRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Not found handler
 app.use((req, res) => {
@@ -75,7 +84,34 @@ app.use((err, req, res, next) => {
 
 const PORT = process.env.PORT || 4000;
 
-app.listen(PORT, () => {
+// Create HTTP server and attach Socket.IO for real-time notifications
+const server = http.createServer(app);
+
+const io = new Server(server, {
+  cors: {
+    origin: '*',
+    methods: ['GET', 'POST']
+  }
+});
+
+// Simple join-by-role handler
+io.on('connection', (socket) => {
+  console.log('Socket connected', socket.id);
+  socket.on('join', (role) => {
+    try {
+      if (role) {
+        socket.join(role);
+        console.log(`Socket ${socket.id} joined room ${role}`);
+      }
+    } catch (e) {
+      console.error('Error during socket join', e);
+    }
+  });
+});
+
+setIO(io);
+
+server.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });
 

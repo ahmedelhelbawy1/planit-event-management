@@ -1,19 +1,14 @@
-// Models
 import Bazaar from '../models/Bazaar.js';
 import Trip from '../models/Trip.js';
 import Workshop from '../models/Workshop.js';
 import Conference from '../models/Conference.js';
 import GymSession from '../models/GymSession.js';
 import PlatformBoothApplication from '../models/PlatformBoothApplication.js';
-
-// External libraries
-import Joi from 'joi';
 import path from 'path';
-
-// Utilities
-import { generateCertificatePDF } from '../utils/certificateGenerator.js';
-import { sendEmailWithAttachment } from '../services/emailService.js';
-
+import fs from 'fs';
+import Notification from '../models/Notification.js';
+import { getIO } from '../utils/socket.js';
+import Joi from 'joi';
 
 // Validation schemas
 const bazaarSchema = Joi.object({
@@ -219,6 +214,31 @@ export const createWorkshop = async (req, res) => {
 
     await workshop.save();
 
+    // Create a notification for the Events Office so they can review the new workshop
+    try {
+      const notif = await Notification.create({
+        recipientRole: 'EventsOffice',
+        type: 'workshop-submission',
+        payload: {
+          workshopId: workshop._id,
+          name: workshop.name,
+          createdBy: req.user.id,
+        }
+      });
+
+      // Emit real-time notification to EventsOffice room if socket is available
+      try {
+        const io = getIO();
+        if (io) {
+          io.to('EventsOffice').emit('notification', notif);
+        }
+      } catch (emitErr) {
+        console.error('Failed to emit real-time notification:', emitErr);
+      }
+    } catch (notifErr) {
+      console.error('Failed to create notification for workshop submission:', notifErr);
+    }
+
     res.status(201).json({
       success: true,
       message: 'Workshop created successfully and submitted for review',
@@ -315,6 +335,161 @@ export const getAllEvents = async (req, res) => {
       success: false,
       message: 'Internal server error'
     });
+  }
+};
+
+// Helper to map eventType to model and model name
+const getModelByType = (type) => {
+  switch (type) {
+    case 'bazaar':
+      return { model: Bazaar, modelName: 'Bazaar' };
+    case 'trip':
+      return { model: Trip, modelName: 'Trip' };
+    case 'workshop':
+      return { model: Workshop, modelName: 'Workshop' };
+    case 'conference':
+      return { model: Conference, modelName: 'Conference' };
+    case 'gymSession':
+      return { model: GymSession, modelName: 'GymSession' };
+    default:
+      return null;
+  }
+};
+
+// Add event to user's favorites (Students/Staff/TA/Professors only)
+export const addFavorite = async (req, res) => {
+  try {
+    const allowedRoles = ['Student', 'Staff', 'TeacherAssistant', 'Professor'];
+    if (!req.user || !allowedRoles.includes(req.user.userType)) {
+      return res.status(403).json({ success: false, message: 'Access denied. Only students, staff, TAs and professors can favorite events.' });
+    }
+
+    const { eventType, id } = req.params;
+    const mapping = getModelByType(eventType);
+    if (!mapping) {
+      return res.status(400).json({ success: false, message: 'Invalid event type' });
+    }
+
+    // Check event exists
+    const eventObj = await mapping.model.findById(id);
+    if (!eventObj) {
+      return res.status(404).json({ success: false, message: 'Event not found' });
+    }
+
+    const user = await (await import('../models/User.js')).default.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    const already = user.favorites && user.favorites.some(f => f.event && f.event.toString() === id && f.eventType === eventType);
+    if (already) {
+      return res.status(409).json({ success: false, message: 'Event already in favorites' });
+    }
+
+    user.favorites = user.favorites || [];
+    user.favorites.push({ eventType, event: id, eventModel: mapping.modelName });
+    await user.save();
+
+    res.json({ success: true, message: 'Event added to favorites' });
+  } catch (error) {
+    console.error('Add favorite error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// Remove event from favorites
+export const removeFavorite = async (req, res) => {
+  try {
+    const allowedRoles = ['Student', 'Staff', 'TeacherAssistant', 'Professor'];
+    if (!req.user || !allowedRoles.includes(req.user.userType)) {
+      return res.status(403).json({ success: false, message: 'Access denied. Only students, staff, TAs and professors can remove favorites.' });
+    }
+
+    const { eventType, id } = req.params;
+    const mapping = getModelByType(eventType);
+    if (!mapping) {
+      return res.status(400).json({ success: false, message: 'Invalid event type' });
+    }
+
+    const user = await (await import('../models/User.js')).default.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    const beforeCount = user.favorites ? user.favorites.length : 0;
+    user.favorites = (user.favorites || []).filter(f => !(f.event && f.event.toString() === id && f.eventType === eventType));
+    if (user.favorites.length === beforeCount) {
+      return res.status(404).json({ success: false, message: 'Favorite not found' });
+    }
+
+    await user.save();
+    res.json({ success: true, message: 'Event removed from favorites' });
+  } catch (error) {
+    console.error('Remove favorite error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// Get current user's favorites with populated event data
+export const getFavorites = async (req, res) => {
+  try {
+    const allowedRoles = ['Student', 'Staff', 'TeacherAssistant', 'Professor'];
+    if (!req.user || !allowedRoles.includes(req.user.userType)) {
+      return res.status(403).json({ success: false, message: 'Access denied. Only students, staff, TAs and professors can view favorites.' });
+    }
+
+    const user = await (await import('../models/User.js')).default.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    const results = await Promise.all((user.favorites || []).map(async (fav) => {
+      try {
+        const mapping = getModelByType(fav.eventType);
+        if (!mapping) return null;
+        const data = await mapping.model.findById(fav.event).lean();
+        return {
+          eventType: fav.eventType,
+          event: data,
+          addedAt: fav.addedAt
+        };
+      } catch (e) {
+        return null;
+      }
+    }));
+
+    res.json({ success: true, data: { favorites: results.filter(Boolean) } });
+  } catch (error) {
+    console.error('Get favorites error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// Check if a specific event is favorited by current user
+export const getFavoriteStatus = async (req, res) => {
+  try {
+    const allowedRoles = ['Student', 'Staff', 'TeacherAssistant', 'Professor'];
+    if (!req.user || !allowedRoles.includes(req.user.userType)) {
+      return res.status(403).json({ success: false, message: 'Access denied.' });
+    }
+
+    const { eventType, id } = req.params;
+    const mapping = getModelByType(eventType);
+    if (!mapping) {
+      return res.status(400).json({ success: false, message: 'Invalid event type' });
+    }
+
+    const user = await (await import('../models/User.js')).default.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    const isFav = (user.favorites || []).some(f => f.eventType === eventType && f.event && f.event.toString() === id);
+
+    res.json({ success: true, data: { isFavorite: !!isFav } });
+  } catch (error) {
+    console.error('Get favorite status error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 };
 
@@ -1027,6 +1202,64 @@ export const deleteGymSession = async (req, res) => {
   }
 };
 
+export const cancelGymSession = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const gymSession = await GymSession.findById(id);
+    if (!gymSession) {
+      return res.status(404).json({ success: false, message: 'Gym session not found' });
+    }
+
+    // Check if gym session has started (cannot cancel if already started)
+    const startDateTime = new Date(gymSession.date);
+    const [hours, minutes] = gymSession.time.split(':');
+    startDateTime.setHours(parseInt(hours), parseInt(minutes), 0, 0);
+    if (new Date() >= startDateTime) {
+      return res.status(400).json({ success: false, message: 'Cannot cancel a session that has already started' });
+    }
+
+    gymSession.status = 'canceled';
+    await gymSession.save();
+
+    res.json({ success: true, message: 'Gym session canceled', data: { gymSession } });
+  } catch (error) {
+    console.error('Cancel gym session error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+export const reopenGymSession = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const gymSession = await GymSession.findById(id);
+    if (!gymSession) {
+      return res.status(404).json({ success: false, message: 'Gym session not found' });
+    }
+
+    if (gymSession.status !== 'canceled') {
+      return res.status(400).json({ success: false, message: 'Gym session is not canceled' });
+    }
+
+    // Prevent reopening if the session has already started or passed
+    const startDateTime = new Date(gymSession.date);
+    const [hours, minutes] = gymSession.time.split(':');
+    startDateTime.setHours(parseInt(hours), parseInt(minutes), 0, 0);
+    if (new Date() >= startDateTime) {
+      return res.status(400).json({ success: false, message: 'Cannot reopen a session that has already started or passed' });
+    }
+
+    gymSession.status = 'scheduled';
+    await gymSession.save();
+
+    res.json({ success: true, message: 'Gym session reopened', data: { gymSession } });
+  } catch (error) {
+    console.error('Reopen gym session error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
 // Register for Workshop
 export const registerForWorkshop = async (req, res) => {
   try {
@@ -1134,240 +1367,6 @@ export const registerForWorkshop = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Internal server error'
-    });
-  }
-};
-
-// Update Workshop Access Control (Events Office only)
-export const updateWorkshopAccessControl = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { isRestricted, allowedUserTypes } = req.body;
-
-    // Only Events Office can update access control
-    if (req.user.userType !== 'EventsOffice') {
-      return res.status(403).json({
-        success: false,
-        message: 'Only Events Office can update access control'
-      });
-    }
-
-    const workshop = await Workshop.findById(id);
-    
-    if (!workshop) {
-      return res.status(404).json({
-        success: false,
-        message: 'Workshop not found'
-      });
-    }
-
-    // Update access control
-    workshop.accessControl.isRestricted = isRestricted || false;
-    workshop.accessControl.allowedUserTypes = allowedUserTypes || [];
-
-    await workshop.save();
-
-    const updatedWorkshop = await Workshop.findById(id)
-      .populate('professorsParticipating', 'username firstName lastName email')
-      .populate('createdBy', 'username firstName lastName email')
-      .populate('reviewedBy', 'username firstName lastName');
-
-    res.json({
-      success: true,
-      message: 'Access control updated successfully',
-      data: { workshop: updatedWorkshop }
-    });
-
-  } catch (error) {
-    console.error('Update access control error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Internal server error'
-    });
-  }
-};
-
-// Update Trip Access Control (Events Office only)
-export const updateTripAccessControl = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { isRestricted, allowedUserTypes } = req.body;
-
-    // Only Events Office can update access control
-    if (req.user.userType !== 'EventsOffice') {
-      return res.status(403).json({
-        success: false,
-        message: 'Only Events Office can update access control'
-      });
-    }
-
-    const trip = await Trip.findByIdAndUpdate(
-      id,
-      {
-        accessControl: {
-          isRestricted,
-          allowedUserTypes: allowedUserTypes || []
-        }
-      },
-      { new: true, runValidators: true }
-    );
-
-    if (!trip) {
-      return res.status(404).json({
-        success: false,
-        message: 'Trip not found'
-      });
-    }
-
-    res.status(200).json({
-      success: true,
-      message: 'Trip access control updated successfully',
-      data: trip
-    });
-  } catch (error) {
-    console.error('Error updating trip access control:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to update trip access control',
-      error: error.message
-    });
-  }
-};
-
-export const updateBazaarAccessControl = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { isRestricted, allowedUserTypes } = req.body;
-
-    // Only Events Office can update access control
-    if (req.user.userType !== 'EventsOffice') {
-      return res.status(403).json({
-        success: false,
-        message: 'Only Events Office can update access control'
-      });
-    }
-
-    const bazaar = await Bazaar.findByIdAndUpdate(
-      id,
-      {
-        accessControl: {
-          isRestricted,
-          allowedUserTypes: allowedUserTypes || []
-        }
-      },
-      { new: true, runValidators: true }
-    );
-
-    if (!bazaar) {
-      return res.status(404).json({
-        success: false,
-        message: 'Bazaar not found'
-      });
-    }
-
-    res.status(200).json({
-      success: true,
-      message: 'Bazaar access control updated successfully',
-      data: bazaar
-    });
-  } catch (error) {
-    console.error('Error updating bazaar access control:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to update bazaar access control',
-      error: error.message
-    });
-  }
-};
-
-export const updateConferenceAccessControl = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { isRestricted, allowedUserTypes } = req.body;
-
-    // Only Events Office can update access control
-    if (req.user.userType !== 'EventsOffice') {
-      return res.status(403).json({
-        success: false,
-        message: 'Only Events Office can update access control'
-      });
-    }
-
-    const conference = await Conference.findByIdAndUpdate(
-      id,
-      {
-        accessControl: {
-          isRestricted,
-          allowedUserTypes: allowedUserTypes || []
-        }
-      },
-      { new: true, runValidators: true }
-    );
-
-    if (!conference) {
-      return res.status(404).json({
-        success: false,
-        message: 'Conference not found'
-      });
-    }
-
-    res.status(200).json({
-      success: true,
-      message: 'Conference access control updated successfully',
-      data: conference
-    });
-  } catch (error) {
-    console.error('Error updating conference access control:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to update conference access control',
-      error: error.message
-    });
-  }
-};
-
-export const updateGymSessionAccessControl = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { isRestricted, allowedUserTypes } = req.body;
-
-    // Only Events Office can update access control
-    if (req.user.userType !== 'EventsOffice') {
-      return res.status(403).json({
-        success: false,
-        message: 'Only Events Office can update access control'
-      });
-    }
-
-    const gymSession = await GymSession.findByIdAndUpdate(
-      id,
-      {
-        accessControl: {
-          isRestricted,
-          allowedUserTypes: allowedUserTypes || []
-        }
-      },
-      { new: true, runValidators: true }
-    );
-
-    if (!gymSession) {
-      return res.status(404).json({
-        success: false,
-        message: 'Gym session not found'
-      });
-    }
-
-    res.status(200).json({
-      success: true,
-      message: 'Gym session access control updated successfully',
-      data: gymSession
-    });
-  } catch (error) {
-    console.error('Error updating gym session access control:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to update gym session access control',
-      error: error.message
     });
   }
 };
@@ -1500,22 +1499,22 @@ export const registerForConference = async (req, res) => {
     }
 
     // Check if registration deadline has passed
-    if (new Date() >= conference.registrationDeadline) {
+    if (new Date() > new Date(conference.registrationDeadline)) {
       return res.status(400).json({
         success: false,
         message: 'Registration deadline has passed'
       });
     }
 
-    // Check if conference has already started
-    if (new Date() >= conference.startDateTime) {
+    // Check if conference has started
+    if (new Date() >= new Date(conference.startDateTime)) {
       return res.status(400).json({
         success: false,
-        message: 'Conference has already started'
+        message: 'Cannot register for a conference that has already started'
       });
     }
 
-    // Check if user is already registered (by email or userId)
+    // Check if user is already registered
     const alreadyRegistered = conference.registrations.some(
       reg => reg.email === email.toLowerCase() || 
              (req.user && reg.userId && reg.userId.toString() === req.user.id)
@@ -1595,30 +1594,34 @@ export const registerForGymSession = async (req, res) => {
     }
 
     // Check if registration deadline has passed
-    if (new Date() >= gymSession.registrationDeadline) {
+    if (new Date() > new Date(gymSession.registrationDeadline)) {
       return res.status(400).json({
         success: false,
         message: 'Registration deadline has passed'
       });
     }
 
-    // Check if gym session has already started (using virtual startDateTime)
-    if (gymSession.startDateTime && new Date() >= gymSession.startDateTime) {
+    // Check if gym session has started
+    const sessionDateTime = new Date(gymSession.date);
+    const [hours, minutes] = gymSession.time.split(':');
+    sessionDateTime.setHours(parseInt(hours), parseInt(minutes), 0, 0);
+    
+    if (new Date() >= sessionDateTime) {
       return res.status(400).json({
         success: false,
-        message: 'Gym session has already started'
+        message: 'Cannot register for a session that has already started'
       });
     }
 
-    // Check if capacity is full
+    // Check if session is full
     if (gymSession.registrations.length >= gymSession.maxParticipants) {
       return res.status(400).json({
         success: false,
-        message: 'Gym session is full'
+        message: 'Session is full'
       });
     }
 
-    // Check if user is already registered (by email or userId)
+    // Check if user is already registered
     const alreadyRegistered = gymSession.registrations.some(
       reg => reg.email === email.toLowerCase() || 
              (req.user && reg.userId && reg.userId.toString() === req.user.id)
@@ -1662,8 +1665,7 @@ export const registerForGymSession = async (req, res) => {
           type: gymSession.type,
           date: gymSession.date,
           time: gymSession.time,
-          registrationsCount: gymSession.registrations.length,
-          maxParticipants: gymSession.maxParticipants
+          registrationsCount: gymSession.registrations.length
         }
       }
     });
@@ -1683,99 +1685,67 @@ export const getMyRegistrations = async (req, res) => {
     const userId = req.user.id;
     const userEmail = req.user.email;
 
-    // Find all workshops, trips, conferences, and gym sessions where user is registered
-    const [workshops, trips, conferences, gymSessions] = await Promise.all([
-      Workshop.find({
-        'registrations.userId': userId,
-        status: 'published'
-      }).select('name startDateTime endDateTime location registrations'),
-      Trip.find({
-        'registrations.userId': userId
-      }).select('name startDateTime endDateTime location registrations'),
-      Conference.find({
-        'registrations.userId': userId
-      }).select('name startDateTime endDateTime registrations'),
-      GymSession.find({
-        'registrations.userId': userId
-      }).select('type date time duration maxParticipants registrations')
-    ]);
+    // Find all workshops and trips where user is registered
+    const workshops = await Workshop.find({
+      'registrations.userId': userId,
+      status: 'published'
+    }).select('name location startDateTime endDateTime registrationDeadline shortDescription facultyResponsible');
 
-    // Format registrations
-    const workshopRegistrations = workshops.map(workshop => {
-      const registration = workshop.registrations.find(reg => 
-        reg.userId && reg.userId.toString() === userId
-      );
-      return {
-        _id: workshop._id,
-        type: 'workshop',
-        name: workshop.name,
-        startDateTime: workshop.startDateTime,
-        endDateTime: workshop.endDateTime,
-        location: workshop.location,
-        registeredAt: registration.registeredAt
-      };
+    const trips = await Trip.find({
+      'registrations.userId': userId
+    }).select('name location startDateTime endDateTime registrationDeadline shortDescription price');
+
+    const conferences = await Conference.find({
+      'registrations.userId': userId
+    }).select('name startDateTime endDateTime registrationDeadline shortDescription conferenceWebsiteLink');
+
+    const gymSessions = await GymSession.find({
+      'registrations.userId': userId
+    }).select('type date time duration maxParticipants');
+
+    // Categorize as upcoming or past
+    const now = new Date();
+    
+    const upcomingWorkshops = workshops.filter(w => w.endDateTime >= now);
+    const pastWorkshops = workshops.filter(w => w.endDateTime < now);
+    
+    const upcomingTrips = trips.filter(t => t.endDateTime >= now);
+    const pastTrips = trips.filter(t => t.endDateTime < now);
+
+    const upcomingConferences = conferences.filter(c => c.endDateTime >= now);
+    const pastConferences = conferences.filter(c => c.endDateTime < now);
+
+    const upcomingGymSessions = gymSessions.filter(g => {
+      const sessionDateTime = new Date(g.date);
+      const [hours, minutes] = g.time.split(':');
+      sessionDateTime.setHours(parseInt(hours), parseInt(minutes), 0, 0);
+      return sessionDateTime >= now;
     });
-
-    const tripRegistrations = trips.map(trip => {
-      const registration = trip.registrations.find(reg => 
-        reg.userId && reg.userId.toString() === userId
-      );
-      return {
-        _id: trip._id,
-        type: 'trip',
-        name: trip.name,
-        startDateTime: trip.startDateTime,
-        endDateTime: trip.endDateTime,
-        location: trip.location,
-        registeredAt: registration.registeredAt
-      };
-    });
-
-    const conferenceRegistrations = conferences.map(conference => {
-      const registration = conference.registrations.find(reg => 
-        reg.userId && reg.userId.toString() === userId
-      );
-      return {
-        _id: conference._id,
-        type: 'conference',
-        name: conference.name,
-        startDateTime: conference.startDateTime,
-        endDateTime: conference.endDateTime,
-        registeredAt: registration.registeredAt
-      };
-    });
-
-    const gymSessionRegistrations = gymSessions.map(gymSession => {
-      const registration = gymSession.registrations.find(reg => 
-        reg.userId && reg.userId.toString() === userId
-      );
-      return {
-        _id: gymSession._id,
-        type: 'gymSession',
-        name: `${gymSession.type.charAt(0).toUpperCase() + gymSession.type.slice(1)} Session`,
-        date: gymSession.date,
-        time: gymSession.time,
-        duration: gymSession.duration,
-        registeredAt: registration.registeredAt
-      };
-    });
-
-    // Combine all registrations and sort by date
-    const allRegistrations = [
-      ...workshopRegistrations,
-      ...tripRegistrations,
-      ...conferenceRegistrations,
-      ...gymSessionRegistrations
-    ].sort((a, b) => {
-      const dateA = a.startDateTime || a.date;
-      const dateB = b.startDateTime || b.date;
-      return new Date(dateA) - new Date(dateB);
+    const pastGymSessions = gymSessions.filter(g => {
+      const sessionDateTime = new Date(g.date);
+      const [hours, minutes] = g.time.split(':');
+      sessionDateTime.setHours(parseInt(hours), parseInt(minutes), 0, 0);
+      return sessionDateTime < now;
     });
 
     res.json({
       success: true,
-      data: { registrations: allRegistrations }
+      data: {
+        upcoming: {
+          workshops: upcomingWorkshops,
+          trips: upcomingTrips,
+          conferences: upcomingConferences,
+          gymSessions: upcomingGymSessions
+        },
+        past: {
+          workshops: pastWorkshops,
+          trips: pastTrips,
+          conferences: pastConferences,
+          gymSessions: pastGymSessions
+        }
+      }
     });
+
   } catch (error) {
     console.error('Get my registrations error:', error);
     res.status(500).json({
@@ -1850,6 +1820,15 @@ export const applyToBazaar = async (req, res) => {
       });
     }
 
+    // Check access control restrictions
+    if (!bazaar.canUserRegister(req.user.userType)) {
+      const allowedTypes = bazaar.accessControl.allowedUserTypes.join(', ');
+      return res.status(403).json({
+        success: false,
+        message: `This bazaar is restricted to: ${allowedTypes}`
+      });
+    }
+
     // Check if vendor has already applied
     const existingApplication = bazaar.vendorApplications.find(
       app => app.vendor.toString() === req.user.id
@@ -1859,16 +1838,6 @@ export const applyToBazaar = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'You have already applied to this bazaar'
-      });
-    }
-
-    // Check access control restrictions
-    const userType = req.user ? req.user.userType : null;
-    if (userType && !bazaar.canUserRegister(userType)) {
-      const allowedTypes = bazaar.accessControl.allowedUserTypes.join(', ');
-      return res.status(403).json({
-        success: false,
-        message: `This bazaar is restricted to: ${allowedTypes}`
       });
     }
 
@@ -2444,66 +2413,59 @@ export const getAcceptedPlatformBooths = async (req, res) => {
     });
   }
 };
-// ===========================
-// SEND WORKSHOP CERTIFICATE
-// ===========================
-export const sendWorkshopCertificate = async (req, res) => {
+
+// Vendor uploads attendee ID files for a platform booth application
+export const uploadBoothAttendeeIds = async (req, res) => {
   try {
-    const { workshopId, registrationId } = req.params;
-
-    // 1. Only Professors or TAs can send certificates
-    if (!['Professor', 'TeacherAssistant'].includes(req.user.userType)) {
-      return res.status(403).json({
-        success: false,
-        message: 'Only professors or teacher assistants can send certificates'
-      });
+    const { id } = req.params; // application id
+    const application = await PlatformBoothApplication.findById(id);
+    if (!application) {
+      return res.status(404).json({ success: false, message: 'Application not found' });
     }
 
-    // 2. Load workshop
-    const workshop = await Workshop.findById(workshopId);
-    if (!workshop) {
-      return res.status(404).json({ success: false, message: 'Workshop not found' });
+    // Only the vendor who owns the application can upload attendee IDs
+    if (!req.user || application.vendor.toString() !== req.user.id) {
+      return res.status(403).json({ success: false, message: 'Not authorized' });
     }
 
-    // 3. Find attendee
-    const attendee = workshop.registrations.id(registrationId);
-    if (!attendee) {
-      return res.status(404).json({ success: false, message: 'Attendee not found' });
+    // Expect a multipart/form-data request with an `attendees` field (JSON string) and files named file0,file1,...
+    const attendeesJson = req.body.attendees;
+    let attendees = [];
+    if (attendeesJson) {
+      try { attendees = JSON.parse(attendeesJson); } catch (e) { attendees = []; }
     }
 
-   // 4. Generate PDF
-const pdfPath = path.join('certificates', `certificate-${registrationId}.pdf`);
-await generateCertificatePDF(
-  attendee.name,
-  workshop.name,
-  workshop.endDateTime,
-  pdfPath
-);
+    // Map uploaded files to attendees by index
+    // req.files may be an object of arrays (if using multer.fields)
+    const files = req.files || {};
 
-// 5. Send email with certificate
-await sendEmailWithAttachment(
-  attendee.email,
-  `Your Workshop Certificate - ${workshop.name}`,
-  `Dear ${attendee.name},\n\nPlease find attached your certificate of attendance for the workshop "${workshop.name}".\n\nBest regards,\nEvents Team`,
-  pdfPath
-);
-
-// 6. Mark certificate sent
-attendee.certificateSent = true;
-await workshop.save();
-
-
-    return res.json({
-      success: true,
-      message: `Certificate sent successfully to ${attendee.email}`
+    // flatten files: multer may put files under keys like file0, file1
+    const fileMap = {};
+    Object.keys(files).forEach(k => {
+      const arr = files[k];
+      if (Array.isArray(arr) && arr.length > 0) {
+        fileMap[k] = arr[0];
+      }
     });
 
+    // For each attendee in the provided array, if matching file exists (file{index}), set idUrl
+    for (let i = 0; i < attendees.length; i++) {
+      const fkey = `file${i}`;
+      if (fileMap[fkey]) {
+        const f = fileMap[fkey];
+        // create a public path (server serves /uploads)
+        const publicPath = `/${path.relative(process.cwd(), f.path).replace(/\\/g, '/')}`;
+        attendees[i].idUrl = publicPath;
+      }
+    }
+
+    // Replace application's attendees with provided list (or merge? we replace to keep it simple)
+    application.attendees = attendees;
+    await application.save();
+
+    res.json({ success: true, message: 'Attendees uploaded', data: { attendees: application.attendees } });
   } catch (error) {
-    console.error('Send certificate error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error sending certificate'
-    });
+    console.error('Upload booth attendee IDs error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 };
-

@@ -162,9 +162,14 @@ const BoothApplicationManagement = () => {
             <div className="info-section">
               <h4>Vendor Information</h4>
               <div className="info-grid">
-                <div className="info-item">
-                  <strong>Company Name:</strong>
-                  <span>{vendor.companyName || 'N/A'}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  {vendor.logoUrl && (
+                    <img src={(vendor.logoUrl && vendor.logoUrl.startsWith('/')) ? `http://localhost:4000${vendor.logoUrl}` : vendor.logoUrl} alt="Vendor Logo" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8 }} />
+                  )}
+                  <div className="info-item">
+                    <strong>Company Name:</strong>
+                    <span>{vendor.companyName || 'N/A'}</span>
+                  </div>
                 </div>
                 <div className="info-item">
                   <strong>Contact Person:</strong>

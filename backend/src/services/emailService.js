@@ -85,35 +85,7 @@ The Planit Team`,
     return { success: false, error: error.message };
   }
 };
-// Send email with PDF attachment (for certificates)
-export const sendEmailWithAttachment = async (to, subject, text, filePath) => {
-  try {
-    const transporter = createTransporter();
-
-    const mailOptions = {
-      from: process.env.EMAIL_USER,
-      to,
-      subject,
-      text,
-      attachments: [
-        {
-          filename: 'certificate.pdf',
-          path: filePath
-        }
-      ]
-    };
-
-    await transporter.sendMail(mailOptions);
-    return true;
-
-  } catch (error) {
-    console.error('Error sending email with attachment:', error);
-    throw error;
-  }
-};
 
 export default {
-  sendVerificationEmail,
-  sendEmailWithAttachment
+  sendVerificationEmail
 };
-

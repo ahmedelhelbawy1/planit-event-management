@@ -2,6 +2,11 @@ import User from '../models/User.js';
 import Joi from 'joi';
 import { sendVerificationEmail } from '../services/emailService.js';
 import { generateToken } from '../middleware/auth.js';
+import fs from 'fs';
+import path from 'path';
+
+// helper to sanitize filenames
+const sanitizeFilename = (name) => name.replace(/[^a-z0-9.-]/gi, '_');
 
 // Validation schemas
 const gucUserSignupSchema = Joi.object({
@@ -113,14 +118,24 @@ export const signupGUCUser = async (req, res) => {
       isVerified: false
     });
 
+    // Generate email verification token and save user
+    const verificationToken = user.generateEmailVerificationToken();
     await user.save();
+
+    // Send verification email (do not block signup on email failure)
+    try {
+      await sendVerificationEmail(user, verificationToken);
+    } catch (emailErr) {
+      console.error('Failed to send verification email during signup:', emailErr);
+      // continue without failing registration
+    }
 
     // Return user data without password
     const userResponse = user.getPublicProfile();
 
     res.status(201).json({
       success: true,
-      message: 'Registration successful! Your account is pending admin approval and role assignment.',
+      message: 'Registration successful! Please check your email for a verification link. Your account may also require admin approval before it is fully active.',
       data: {
         user: userResponse
       }
@@ -650,6 +665,91 @@ export const verifyEmail = async (req, res) => {
       success: false,
       message: 'Internal server error'
     });
+  }
+};
+
+// Upload vendor documents (logo and tax card)
+export const uploadVendorDocuments = async (req, res) => {
+  try {
+    // Ensure authenticated user
+    const user = req.user;
+    if (!user) {
+      return res.status(401).json({ success: false, message: 'Authentication required' });
+    }
+
+    // Only vendors may upload these documents
+    if (user.userType !== 'Vendor') {
+      return res.status(403).json({ success: false, message: 'Only vendors can upload documents' });
+    }
+
+    // Multer will have attached files to req.files
+    const files = req.files || {};
+
+    if (!files.logo && !files.taxCard) {
+      return res.status(400).json({ success: false, message: 'No files uploaded' });
+    }
+
+    // Update user fields accordingly
+    const vendor = await User.findById(user._id);
+    if (!vendor) return res.status(404).json({ success: false, message: 'User not found' });
+
+    if (files.logo && files.logo[0]) {
+      vendor.logoUrl = `/uploads/vendors/${vendor._id}/${files.logo[0].filename}`;
+    }
+    if (files.taxCard && files.taxCard[0]) {
+      vendor.taxCardUrl = `/uploads/vendors/${vendor._id}/${files.taxCard[0].filename}`;
+      // mark company as not yet verified - admin will verify after review
+      vendor.isCompanyVerified = false;
+    }
+
+    await vendor.save();
+
+    const publicProfile = vendor.getPublicProfile();
+
+    res.json({ success: true, message: 'Files uploaded successfully', data: { user: publicProfile } });
+  } catch (error) {
+    console.error('Upload vendor documents error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// Resend verification email (by email address)
+export const resendVerification = async (req, res) => {
+  try {
+    const { email } = req.body;
+    if (!email) {
+      return res.status(400).json({ success: false, message: 'Email is required' });
+    }
+
+    const user = await User.findOne({ email: email.toLowerCase() });
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    if (user.isVerified) {
+      return res.status(400).json({ success: false, message: 'Email is already verified' });
+    }
+
+    // Generate a new token and save
+    const verificationToken = user.generateEmailVerificationToken();
+    await user.save();
+
+    // Send verification email
+    try {
+      const result = await sendVerificationEmail(user, verificationToken);
+      if (result && result.success) {
+        return res.json({ success: true, message: 'Verification email resent successfully' });
+      } else {
+        return res.status(500).json({ success: false, message: 'Failed to send verification email' });
+      }
+    } catch (emailErr) {
+      console.error('Error resending verification email:', emailErr);
+      return res.status(500).json({ success: false, message: 'Error sending email' });
+    }
+
+  } catch (error) {
+    console.error('Resend verification error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 };
 

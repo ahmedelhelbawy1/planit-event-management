@@ -101,6 +101,39 @@
   margin-bottom: 20px;
 }
 
+/* Generic button styles to match app look */
+.btn {
+  background: #667eea;
+  color: #fff;
+  border: none;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn:hover { transform: translateY(-1px); }
+
+.btn-secondary {
+  background: #fff;
+  color: #555;
+  border: 1px solid #e6e6f2;
+}
+
+.btn-link {
+  background: transparent;
+  color: #1976d2;
+  padding: 4px 8px;
+}
+
+.btn-icon {
+  background: transparent;
+  border: none;
+  padding: 6px;
+  cursor: pointer;
+}
+
 @keyframes spin {
   0% { transform: rotate(0deg); }
   100% { transform: rotate(360deg); }

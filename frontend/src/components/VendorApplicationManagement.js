@@ -173,9 +173,14 @@ const VendorApplicationManagement = () => {
                       {getFilteredApplications(bazaar.vendorApplications).map((app) => (
                         <tr key={app._id}>
                           <td>
-                            <div className="vendor-info">
-                              <div>{app.vendor.firstName} {app.vendor.lastName}</div>
-                              <div className="vendor-email">{app.vendor.email}</div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              {app.vendor.logoUrl && (
+                                <img src={(app.vendor.logoUrl && app.vendor.logoUrl.startsWith('/')) ? `http://localhost:4000${app.vendor.logoUrl}` : app.vendor.logoUrl} alt="logo" className="vendor-logo" />
+                              )}
+                              <div className="vendor-info">
+                                <div>{app.vendor.firstName} {app.vendor.lastName}</div>
+                                <div className="vendor-email">{app.vendor.email}</div>
+                              </div>
                             </div>
                           </td>
                           <td>{app.vendor.companyName || 'N/A'}</td>

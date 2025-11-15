@@ -17,6 +17,8 @@ const SignupForm = () => {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
   const [errors, setErrors] = useState({});
+  const [lastSignedUpEmail, setLastSignedUpEmail] = useState('');
+  const [resendStatus, setResendStatus] = useState({ sending: false, message: '', success: null });
 
   // Handle input changes
   const handleInputChange = (e) => {
@@ -157,8 +159,11 @@ const SignupForm = () => {
 
       setMessage({ 
         type: 'success', 
-        text: response.data.message 
+        text: response.data.message,
       });
+
+      // remember the email used so user can resend verification if needed
+      if (activeTab === 'guc') setLastSignedUpEmail(formData.email || '');
 
       // Reset form
       setFormData({
@@ -172,6 +177,7 @@ const SignupForm = () => {
         companyName: ''
       });
 
+
     } catch (error) {
       const errorMessage = error.response?.data?.message || 'Registration failed. Please try again.';
       setMessage({ type: 'error', text: errorMessage });
@@ -179,6 +185,19 @@ const SignupForm = () => {
       setLoading(false);
     }
   };
+
+    const handleResendFromSignup = async () => {
+      const email = lastSignedUpEmail;
+      if (!email) return;
+      setResendStatus({ sending: true, message: '', success: null });
+      try {
+        const resp = await authAPI.resendVerification(email);
+        setResendStatus({ sending: false, message: resp.message || 'Verification email resent', success: true });
+      } catch (err) {
+        const msg = err?.message || (typeof err === 'string' ? err : 'Failed to resend verification');
+        setResendStatus({ sending: false, message: msg, success: false });
+      }
+    };
 
   return (
     <div className="signup-container">
@@ -224,6 +243,22 @@ const SignupForm = () => {
         {message.text && (
           <div className={`message ${message.type}`}>
             {message.text}
+
+            {message.type === 'success' && activeTab === 'guc' && lastSignedUpEmail && (
+              <div style={{ marginTop: 12 }}>
+                <p style={{ margin: '8px 0', fontSize: 14 }}>Didn't receive the verification email?</p>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', maxWidth: 480 }}>
+                  <button type="button" className="submit-button" onClick={handleResendFromSignup} disabled={resendStatus.sending}>
+                    {resendStatus.sending ? 'Resending...' : 'Resend Verification Email'}
+                  </button>
+                  {resendStatus.message && (
+                    <div style={{ marginLeft: 8 }} className={`message ${resendStatus.success ? 'success' : 'error'}`}>
+                      {resendStatus.message}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

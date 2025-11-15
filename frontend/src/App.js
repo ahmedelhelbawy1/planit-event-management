@@ -7,9 +7,17 @@ import EventsDashboard from './components/EventsDashboard';
 import UserDashboard from './components/UserDashboard';
 import ProfessorDashboard from './components/ProfessorDashboard';
 import VendorDashboard from './components/VendorDashboard';
+import NotificationsBell from './components/NotificationsBell';
+import NotificationsPage from './components/NotificationsPage';
+import VisitPage from './components/VisitPage';
 import PlatformBoothApplication from './components/PlatformBoothApplication';
+import VendorLoyaltyApplication from './components/VendorLoyaltyApplication';
+import VendorLoyaltyApplications from './components/VendorLoyaltyApplications';
 import MyRegistrations from './components/MyRegistrations';
 import EmailVerification from './components/EmailVerification';
+import Favorites from './components/Favorites';
+import LoyaltyPartners from './components/LoyaltyPartners';
+import PartnersAdmin from './components/PartnersAdmin';
 import './App.css';
 
 function App() {
@@ -74,6 +82,7 @@ function App() {
                   <span className="user-welcome">
                     Welcome, {user.firstName || user.companyName || user.username}
                   </span>
+                  <NotificationsBell user={user} />
                   {user.userType === 'Admin' && (
                     <Link to="/admin" className="nav-link">
                       Dashboard
@@ -84,7 +93,7 @@ function App() {
                       Dashboard
                     </Link>
                   )}
-                  {(user.userType === 'Professor' || user.userType === 'TeacherAssistant') && (
+                  {user.userType === 'Professor' && (
                     <>
                       <Link to="/dashboard" className="nav-link">
                         Dashboard
@@ -115,6 +124,21 @@ function App() {
                       <Link to="/platform-booth" className="nav-link">
                         Platform Booth
                       </Link>
+                      <Link to="/loyalty/apply" className="nav-link">Loyalty Apply</Link>
+                      <Link to="/loyalty/my-applications" className="nav-link">My Applications</Link>
+                    </>
+                  )}
+                  {/* Favorites link for students/staff/TAs/professors */}
+                  {(user.userType === 'Student' || user.userType === 'Staff' || user.userType === 'TeacherAssistant' || user.userType === 'Professor') && (
+                    <Link to="/favorites" className="nav-link">Favorites</Link>
+                  )}
+                  {/* Loyalty partners link for all authenticated user roles */}
+                  {(user.userType === 'Student' || user.userType === 'Staff' || user.userType === 'TeacherAssistant' || user.userType === 'Professor' || user.userType === 'EventsOffice' || user.userType === 'Admin') && (
+                    <Link to="/partners" className="nav-link">GUC Loyalty</Link>
+                  )}
+                  {(user.userType === 'EventsOffice' || user.userType === 'Admin') && (
+                    <>
+                      <Link to="/notifications" className="nav-link">Notifications</Link>
                     </>
                   )}
                   <button onClick={handleLogout} className="logout-btn">
@@ -140,7 +164,7 @@ function App() {
             <Navigate to="/login" />
           } />
           <Route path="/workshops" element={
-            user && (user.userType === 'Professor' || user.userType === 'TeacherAssistant') ? 
+            user && user.userType === 'Professor' ? 
             <ProfessorDashboard user={user} /> : 
             <Navigate to="/login" />
           } />
@@ -154,6 +178,16 @@ function App() {
             <PlatformBoothApplication user={user} /> : 
             <Navigate to="/login" />
           } />
+          <Route path="/loyalty/apply" element={
+            user && user.userType === 'Vendor' ?
+            <VendorLoyaltyApplication /> :
+            <Navigate to="/login" />
+          } />
+          <Route path="/loyalty/my-applications" element={
+            user && user.userType === 'Vendor' ?
+            <VendorLoyaltyApplications /> :
+            <Navigate to="/login" />
+          } />
           <Route path="/dashboard" element={
             user && (user.userType === 'Student' || user.userType === 'Staff' || user.userType === 'TeacherAssistant' || user.userType === 'Professor') ? 
             <UserDashboard user={user} /> : 
@@ -165,6 +199,11 @@ function App() {
             <Navigate to="/login" />
           } />
           <Route path="/verify-email/:token" element={<EmailVerification />} />
+          <Route path="/favorites" element={user ? <Favorites /> : <Navigate to="/login" />} />
+          <Route path="/partners" element={user ? <LoyaltyPartners /> : <Navigate to="/login" />} />
+          <Route path="/partners/manage" element={user && (user.userType === 'EventsOffice' || user.userType === 'Admin') ? <PartnersAdmin /> : <Navigate to="/login" />} />
+          <Route path="/notifications" element={user && (user.userType === 'EventsOffice' || user.userType === 'Admin') ? <NotificationsPage user={user} /> : <Navigate to="/login" />} />
+          <Route path="/visit" element={<VisitPage />} />
         </Routes>
       </div>
     </Router>

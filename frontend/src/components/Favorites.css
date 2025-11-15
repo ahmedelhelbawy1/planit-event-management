@@ -1,0 +1,37 @@
+.favorites-page {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 20px;
+}
+
+.favorites-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+.favorite-card {
+  background: white;
+  border: 1px solid #e9ecef;
+  padding: 14px;
+  border-radius: 8px;
+}
+
+.fav-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.remove-fav {
+  background: #e74c3c;
+  color: white;
+  border: none;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.message.success { background-color: #d4edda; color: #155724; padding: 8px; border-radius: 6px; }
+.message.error { background-color: #f8d7da; color: #721c24; padding: 8px; border-radius: 6px; }

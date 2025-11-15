@@ -33,13 +33,28 @@ const gymSessionSchema = new mongoose.Schema({
     min: 1,
     max: 50
   },
-  registrationDeadline: {
-    type: Date,
-    required: true
+  accessControl: {
+    isRestricted: {
+      type: Boolean,
+      default: false
+    },
+    allowedUserTypes: [{
+      type: String,
+      enum: ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor']
+    }]
+  },
+  status: {
+    type: String,
+    enum: ['scheduled', 'canceled'],
+    default: 'scheduled'
   },
   createdBy: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
+    required: true
+  },
+  registrationDeadline: {
+    type: Date,
     required: true
   },
   registrations: [{
@@ -67,18 +82,7 @@ const gymSessionSchema = new mongoose.Schema({
       type: Date,
       default: Date.now
     }
-  }],
-  // Access control for event registration
-  accessControl: {
-    allowedUserTypes: [{
-      type: String,
-      enum: ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor']
-    }],
-    isRestricted: {
-      type: Boolean,
-      default: false
-    }
-  }
+  }]
 }, { timestamps: true });
 
 // Add virtual for startDateTime (combining date and time)
@@ -106,7 +110,7 @@ gymSessionSchema.virtual('endDateTime').get(function() {
 gymSessionSchema.set('toJSON', { virtuals: true });
 gymSessionSchema.set('toObject', { virtuals: true });
 
-// Method to check if user can register based on access control
+// Method to check if a user can register for this gym session
 gymSessionSchema.methods.canUserRegister = function(userType) {
   // If access is not restricted, all users can register
   if (!this.accessControl.isRestricted) {

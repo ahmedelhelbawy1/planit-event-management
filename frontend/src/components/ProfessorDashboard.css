@@ -242,3 +242,17 @@
   box-shadow: 0 4px 12px rgba(231, 76, 60, 0.3);
 }
 
+/* Favorite heart button */
+.favorite-button {
+  background: none;
+  border: none;
+  font-size: 20px;
+  cursor: pointer;
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: #ff6b81;
+}
+.favorite-button.favorited {
+  color: #ff2d55;
+}
+

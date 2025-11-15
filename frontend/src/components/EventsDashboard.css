@@ -23,44 +23,29 @@
 
 .dashboard-tabs {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  justify-content: center;
   margin-bottom: 30px;
   background: rgba(255, 255, 255, 0.1);
   border-radius: 12px;
-  padding: 12px;
+  padding: 8px;
   backdrop-filter: blur(10px);
-  max-width: 1200px;
+  max-width: 800px;
   margin-left: auto;
   margin-right: auto;
 }
 
-.dashboard-tabs .tab-row {
-  display: flex;
-  gap: 8px;
-  justify-content: space-between;
-}
-
-.dashboard-tabs .tab-row .tab-button {
+.tab-button {
   flex: 1;
-  padding: 16px 8px;
+  padding: 12px 20px;
   background: none;
   border: none;
   color: white;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 500;
   cursor: pointer;
   border-radius: 8px;
   transition: all 0.3s ease;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-height: 52px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1.2;
+  margin: 0 4px;
 }
 
 .tab-button:hover {
@@ -192,20 +177,6 @@
 }
 
 /* Responsive Design */
-
-@media (max-width: 1024px) {
-  .dashboard-tabs {
-    gap: 6px;
-    padding: 10px;
-  }
-  
-  .dashboard-tabs .tab-row .tab-button {
-    padding: 14px 6px;
-    font-size: 13px;
-    min-height: 48px;
-  }
-}
-
 @media (max-width: 768px) {
   .events-dashboard {
     padding: 10px;
@@ -216,19 +187,12 @@
   }
   
   .dashboard-tabs {
-    gap: 8px;
-    padding: 8px;
-  }
-  
-  .dashboard-tabs .tab-row {
     flex-direction: column;
     gap: 8px;
   }
   
-  .dashboard-tabs .tab-row .tab-button {
-    padding: 12px 8px;
-    font-size: 13px;
-    min-height: 48px;
+  .tab-button {
+    margin: 0;
   }
   
   .dashboard-content {
@@ -252,18 +216,6 @@
   
   .dashboard-header p {
     font-size: 1rem;
-  }
-  
-  .dashboard-tabs {
-    gap: 6px;
-    padding: 6px;
-  }
-  
-  .dashboard-tabs .tab-row .tab-button {
-    padding: 10px 4px;
-    font-size: 12px;
-    min-height: 44px;
-    line-height: 1.1;
   }
   
   .dashboard-content {

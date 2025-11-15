@@ -8,7 +8,7 @@ import ViewEvents from './ViewEvents';
 import WorkshopManagement from './WorkshopManagement';
 import VendorApplicationManagement from './VendorApplicationManagement';
 import BoothApplicationManagement from './BoothApplicationManagement';
-import AccessControl from './AccessControl';
+import PartnersAdmin from './PartnersAdmin';
 import './EventsDashboard.css';
 
 const EventsDashboard = ({ user }) => {
@@ -35,73 +35,66 @@ const EventsDashboard = ({ user }) => {
 
       {/* Navigation Tabs */}
       <div className="dashboard-tabs">
-        {/* First Row - 5 tabs */}
-        <div className="tab-row">
-          <button 
-            className={`tab-button ${activeTab === 'dashboard' ? 'active' : ''}`}
-            onClick={() => handleTabChange('dashboard')}
-          >
-            Dashboard
-          </button>
-          <button 
-            className={`tab-button ${activeTab === 'create-bazaar' ? 'active' : ''}`}
-            onClick={() => handleTabChange('create-bazaar')}
-          >
-            Create Bazaar
-          </button>
-          <button 
-            className={`tab-button ${activeTab === 'create-trip' ? 'active' : ''}`}
-            onClick={() => handleTabChange('create-trip')}
-          >
-            Create Trip
-          </button>
-          <button 
-            className={`tab-button ${activeTab === 'manage-workshops' ? 'active' : ''}`}
-            onClick={() => handleTabChange('manage-workshops')}
-          >
-            Manage Workshops
-          </button>
-          <button 
-            className={`tab-button ${activeTab === 'create-conference' ? 'active' : ''}`}
-            onClick={() => handleTabChange('create-conference')}
-          >
-            Create Conference
-          </button>
-        </div>
-        
-        {/* Second Row - 5 tabs */}
-        <div className="tab-row">
-          <button 
-            className={`tab-button ${activeTab === 'create-gym-session' ? 'active' : ''}`}
-            onClick={() => handleTabChange('create-gym-session')}
-          >
-            Create Gym Session
-          </button>
-          <button 
-            className={`tab-button ${activeTab === 'view-events' ? 'active' : ''}`}
-            onClick={() => handleTabChange('view-events')}
-          >
-            View Events
-          </button>
-          <button 
-            className={`tab-button ${activeTab === 'vendor-management' ? 'active' : ''}`}
-            onClick={() => handleTabChange('vendor-management')}
-          >
-            Vendor Applications
-          </button>
-          <button 
-            className={`tab-button ${activeTab === 'booth-management' ? 'active' : ''}`}
-            onClick={() => handleTabChange('booth-management')}
-          >
-            Booth Applications
-          </button>
-          <button 
-            className={`tab-button ${activeTab === 'access-control' ? 'active' : ''}`}
-            onClick={() => handleTabChange('access-control')}
-          >
-            Access Control
-          </button>
-        </div>
+        <button 
+          className={`tab-button ${activeTab === 'dashboard' ? 'active' : ''}`}
+          onClick={() => handleTabChange('dashboard')}
+        >
+          Dashboard
+        </button>
+        <button 
+          className={`tab-button ${activeTab === 'create-bazaar' ? 'active' : ''}`}
+          onClick={() => handleTabChange('create-bazaar')}
+        >
+          Create Bazaar
+        </button>
+        <button 
+          className={`tab-button ${activeTab === 'create-trip' ? 'active' : ''}`}
+          onClick={() => handleTabChange('create-trip')}
+        >
+          Create Trip
+        </button>
+        <button 
+          className={`tab-button ${activeTab === 'manage-workshops' ? 'active' : ''}`}
+          onClick={() => handleTabChange('manage-workshops')}
+        >
+          Manage Workshops
+        </button>
+        <button 
+          className={`tab-button ${activeTab === 'create-conference' ? 'active' : ''}`}
+          onClick={() => handleTabChange('create-conference')}
+        >
+          Create Conference
+        </button>
+        <button 
+          className={`tab-button ${activeTab === 'create-gym-session' ? 'active' : ''}`}
+          onClick={() => handleTabChange('create-gym-session')}
+        >
+          Create Gym Session
+        </button>
+        <button 
+          className={`tab-button ${activeTab === 'view-events' ? 'active' : ''}`}
+          onClick={() => handleTabChange('view-events')}
+        >
+          View Events
+        </button>
+        <button 
+          className={`tab-button ${activeTab === 'vendor-management' ? 'active' : ''}`}
+          onClick={() => handleTabChange('vendor-management')}
+        >
+          Vendor Applications
+        </button>
+        <button 
+          className={`tab-button ${activeTab === 'booth-management' ? 'active' : ''}`}
+          onClick={() => handleTabChange('booth-management')}
+        >
+          Booth Applications
+        </button>
+        <button 
+          className={`tab-button ${activeTab === 'guc-loyalty' ? 'active' : ''}`}
+          onClick={() => handleTabChange('guc-loyalty')}
+        >
+          GUC Loyalty
+        </button>
       </div>
 
       {/* Message Display */}
@@ -224,8 +217,8 @@ const EventsDashboard = ({ user }) => {
           <BoothApplicationManagement />
         )}
 
-        {activeTab === 'access-control' && (
-          <AccessControl />
+        {activeTab === 'guc-loyalty' && (
+          <PartnersAdmin />
         )}
       </div>
     </div>

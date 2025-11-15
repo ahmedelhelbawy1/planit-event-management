@@ -22,7 +22,7 @@ const PlatformBoothApplication = ({ user }) => {
   const [activeTab, setActiveTab] = useState('apply');
   const [selectedLocation, setSelectedLocation] = useState('');
   const [formData, setFormData] = useState({
-    attendees: [{ name: '', email: '' }],
+    attendees: [{ name: '', email: '', file: null }],
     duration: 1,
     boothSize: '2x2',
     startDate: ''
@@ -62,7 +62,7 @@ const PlatformBoothApplication = ({ user }) => {
     if (formData.attendees.length < 5) {
       setFormData({
         ...formData,
-        attendees: [...formData.attendees, { name: '', email: '' }]
+        attendees: [...formData.attendees, { name: '', email: '', file: null }]
       });
     }
   };
@@ -120,9 +120,34 @@ const PlatformBoothApplication = ({ user }) => {
         startDate: formData.startDate
       };
 
-      await eventAPI.applyForPlatformBooth(applicationData, token);
+      const resp = await eventAPI.applyForPlatformBooth(applicationData, token);
 
-      setMessage({ type: 'success', text: 'Application submitted successfully!' });
+      // If the application was created and there are files attached, upload them using the existing upload endpoint
+      if (resp && resp.data && resp.data.application) {
+        const createdApp = resp.data.application;
+
+        // check if any file objects were attached
+        const hasFiles = formData.attendees.some(a => a.file);
+        if (hasFiles) {
+          try {
+            const fd = new FormData();
+            // include attendees (name/email) to let server map indexes (backend expects this)
+            fd.append('attendees', JSON.stringify(formData.attendees.map(a => ({ name: a.name, email: a.email }))));
+            formData.attendees.forEach((a, i) => { if (a.file) fd.append(`file${i}`, a.file); });
+            await eventAPI.uploadPlatformBoothAttendees(createdApp._id, fd, token);
+          } catch (uploadErr) {
+            console.error('Failed to upload attendee files', uploadErr);
+            // show a non-blocking warning but still consider application submitted
+            setMessage({ type: 'error', text: 'Application submitted but uploading ID files failed.' });
+            setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+            return;
+          }
+        }
+
+        setMessage({ type: 'success', text: 'Application submitted successfully!' });
+      } else {
+        setMessage({ type: 'success', text: 'Application submitted successfully!' });
+      }
       setTimeout(() => setMessage({ type: '', text: '' }), 5000);
 
       // Reset form
@@ -199,6 +224,16 @@ const PlatformBoothApplication = ({ user }) => {
                 value={attendee.email}
                 onChange={(e) => handleAttendeeChange(index, 'email', e.target.value)}
                 required
+              />
+              <input
+                type="file"
+                accept="image/*,application/pdf"
+                onChange={(e) => {
+                  const file = e.target.files && e.target.files[0] ? e.target.files[0] : null;
+                  const newAttendees = [...formData.attendees];
+                  newAttendees[index].file = file;
+                  setFormData({ ...formData, attendees: newAttendees });
+                }}
               />
               {formData.attendees.length > 1 && (
                 <button

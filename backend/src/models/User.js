@@ -91,6 +91,43 @@ const userSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
+<<<<<<< HEAD
+=======
+  // Vendor verification files
+  taxCardUrl: {
+    type: String,
+    default: null
+  },
+  logoUrl: {
+    type: String,
+    default: null
+  },
+  isCompanyVerified: {
+    type: Boolean,
+    default: false
+  },
+  // Favorites: allow users to save events they like
+  favorites: [
+    {
+      eventType: {
+        type: String,
+        enum: ['bazaar', 'trip', 'workshop', 'conference', 'gymSession']
+      },
+      event: {
+        type: mongoose.Schema.Types.ObjectId,
+        refPath: 'favorites.eventModel'
+      },
+      eventModel: {
+        type: String,
+        enum: ['Bazaar', 'Trip', 'Workshop', 'Conference', 'GymSession']
+      },
+      addedAt: {
+        type: Date,
+        default: Date.now
+      }
+    }
+  ],
+>>>>>>> da1c0ed70881e2e47d9c11ab6271ab037e88d18c
   
   // Timestamps
   createdAt: {

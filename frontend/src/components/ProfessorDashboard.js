@@ -2,12 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { eventAPI, professorAPI } from '../services/api';
 import CreateWorkshopForm from './CreateWorkshopForm';
 import EditWorkshopModal from './EditWorkshopModal';
-import CertificateManagement from './CertificateManagement';
 import './ProfessorDashboard.css';
 
 const ProfessorDashboard = ({ user }) => {
-  const [activeTab, setActiveTab] = useState(user.userType === 'TeacherAssistant' ? 'certificates' : 'my-workshops');
+  const [activeTab, setActiveTab] = useState('my-workshops');
   const [workshops, setWorkshops] = useState([]);
+  const [favoritesSet, setFavoritesSet] = useState(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [message, setMessage] = useState({ type: '', text: '' });
@@ -15,7 +15,25 @@ const ProfessorDashboard = ({ user }) => {
 
   useEffect(() => {
     loadWorkshops();
+    loadFavoritesIfNeeded();
   }, []);
+
+  const loadFavoritesIfNeeded = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      const rawUser = localStorage.getItem('user');
+      if (!token || !rawUser) return;
+      const userObj = JSON.parse(rawUser);
+      const allowed = ['Student', 'Staff', 'TeacherAssistant', 'Professor'];
+      if (!allowed.includes(userObj.userType)) return;
+      const resp = await eventAPI.getFavorites(token);
+      const favs = resp.data.favorites || [];
+      const set = new Set(favs.map(f => `${f.eventType}:${f.event?._id || f.event}`));
+      setFavoritesSet(set);
+    } catch (err) {
+      // ignore
+    }
+  };
 
   const loadWorkshops = async () => {
     try {
@@ -122,7 +140,49 @@ const ProfessorDashboard = ({ user }) => {
           <div key={workshop._id} className="workshop-card">
             <div className="workshop-header">
               <h3>{workshop.name}</h3>
-              {getStatusBadge(workshop.status)}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                {/* Favorite heart for professors/students/etc. */}
+                {(() => {
+                  try {
+                    const rawUser = localStorage.getItem('user');
+                    const user = rawUser ? JSON.parse(rawUser) : null;
+                    const allowed = ['Student', 'Staff', 'TeacherAssistant', 'Professor'];
+                    if (!user || !allowed.includes(user.userType)) return null;
+                    const key = `workshop:${workshop._id}`;
+                    const isFav = favoritesSet.has(key);
+                    return (
+                      <button
+                        className={`favorite-button ${isFav ? 'favorited' : ''}`}
+                        onClick={async () => {
+                          const token = localStorage.getItem('token');
+                          try {
+                            if (!isFav) {
+                              await eventAPI.addFavorite('workshop', workshop._id, token);
+                              setFavoritesSet(prev => new Set(prev).add(key));
+                            } else {
+                              await eventAPI.removeFavorite('workshop', workshop._id, token);
+                              setFavoritesSet(prev => {
+                                const copy = new Set(prev);
+                                copy.delete(key);
+                                return copy;
+                              });
+                            }
+                          } catch (err) {
+                            showMessage('error', err.message || 'Failed to update favorite');
+                          }
+                        }}
+                        title={isFav ? 'Remove from favorites' : 'Add to favorites'}
+                        aria-label={isFav ? 'Remove from favorites' : 'Add to favorites'}
+                      >
+                        {isFav ? '♥' : '♡'}
+                      </button>
+                    );
+                  } catch (err) {
+                    return null;
+                  }
+                })()}
+                {getStatusBadge(workshop.status)}
+              </div>
             </div>
             
             <div className="workshop-details">
@@ -189,8 +249,8 @@ const ProfessorDashboard = ({ user }) => {
   return (
     <div className="professor-dashboard">
       <div className="dashboard-header">
-        <h1>Welcome, {user.userType === 'TeacherAssistant' ? 'TA' : 'Professor'} {user.lastName || user.username}!</h1>
-        <p>{user.userType === 'TeacherAssistant' ? 'Manage workshop certificates' : 'Create and manage your workshops'}</p>
+        <h1>Welcome, Professor {user.lastName || user.username}!</h1>
+        <p>Create and manage your workshops</p>
       </div>
 
       {/* Message Display */}
@@ -202,37 +262,26 @@ const ProfessorDashboard = ({ user }) => {
 
       {/* Navigation Tabs */}
       <div className="dashboard-tabs">
-        {user.userType === 'Professor' && (
-          <>
-            <button 
-              className={`tab-button ${activeTab === 'my-workshops' ? 'active' : ''}`}
-              onClick={() => setActiveTab('my-workshops')}
-            >
-              My Workshops ({workshops.length})
-            </button>
-            <button 
-              className={`tab-button ${activeTab === 'create-workshop' ? 'active' : ''}`}
-              onClick={() => setActiveTab('create-workshop')}
-            >
-              Create Workshop
-            </button>
-          </>
-        )}
         <button 
-          className={`tab-button ${activeTab === 'certificates' ? 'active' : ''}`}
-          onClick={() => setActiveTab('certificates')}
+          className={`tab-button ${activeTab === 'my-workshops' ? 'active' : ''}`}
+          onClick={() => setActiveTab('my-workshops')}
         >
-          Certificates
+          My Workshops ({workshops.length})
+        </button>
+        <button 
+          className={`tab-button ${activeTab === 'create-workshop' ? 'active' : ''}`}
+          onClick={() => setActiveTab('create-workshop')}
+        >
+          Create Workshop
         </button>
       </div>
 
       {/* Tab Content */}
       <div className="dashboard-content">
-        {user.userType === 'Professor' && activeTab === 'my-workshops' && renderMyWorkshops()}
-        {user.userType === 'Professor' && activeTab === 'create-workshop' && (
+        {activeTab === 'my-workshops' && renderMyWorkshops()}
+        {activeTab === 'create-workshop' && (
           <CreateWorkshopForm onSuccess={handleWorkshopCreated} />
         )}
-        {activeTab === 'certificates' && <CertificateManagement />}
       </div>
 
       {/* Edit Workshop Modal */}

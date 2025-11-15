@@ -68,20 +68,42 @@ const workshopSchema = new mongoose.Schema({
     type: Date,
     required: true
   },
- registrations: [{
-  name: String,
-  email: String,
-  studentStaffId: String,
-  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-  registeredAt: Date,
-
-  // ⭐ Add this field
-  certificateSent: {
-    type: Boolean,
-    default: false
-  }
-}],
-
+  accessControl: {
+    isRestricted: {
+      type: Boolean,
+      default: false
+    },
+    allowedUserTypes: [{
+      type: String,
+      enum: ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor']
+    }]
+  },
+  registrations: [{
+    name: {
+      type: String,
+      required: true,
+      trim: true
+    },
+    email: {
+      type: String,
+      required: true,
+      trim: true,
+      lowercase: true
+    },
+    studentStaffId: {
+      type: String,
+      required: true,
+      trim: true
+    },
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User'
+    },
+    registeredAt: {
+      type: Date,
+      default: Date.now
+    }
+  }],
   createdBy: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
@@ -107,17 +129,6 @@ const workshopSchema = new mongoose.Schema({
   isActive: {
     type: Boolean,
     default: true
-  },
-  // Access control for event registration
-  accessControl: {
-    allowedUserTypes: [{
-      type: String,
-      enum: ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor']
-    }],
-    isRestricted: {
-      type: Boolean,
-      default: false
-    }
   }
 }, {
   timestamps: true
@@ -157,7 +168,7 @@ workshopSchema.methods.hasEnded = function() {
   return new Date() > this.endDateTime;
 };
 
-// Method to check if user can register based on access control
+// Method to check if a user can register for this workshop
 workshopSchema.methods.canUserRegister = function(userType) {
   // If access is not restricted, all users can register
   if (!this.accessControl.isRestricted) {

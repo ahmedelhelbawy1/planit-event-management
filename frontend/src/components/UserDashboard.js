@@ -14,9 +14,13 @@ const UserDashboard = ({ user }) => {
   });
   const [platformBooths, setPlatformBooths] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [favoritesSet, setFavoritesSet] = useState(new Set());
   const [activeTab, setActiveTab] = useState('bazaars');
   const [searchTerm, setSearchTerm] = useState('');
   const [eventTypeFilter, setEventTypeFilter] = useState('all');
+  const [filterProfessor, setFilterProfessor] = useState('');
+  const [filterLocation, setFilterLocation] = useState('');
+  const [filterDate, setFilterDate] = useState('');
   const [registeringFor, setRegisteringFor] = useState(null); // { event, type }
   const [registrationData, setRegistrationData] = useState({
     name: '',
@@ -27,6 +31,7 @@ const UserDashboard = ({ user }) => {
   const [message, setMessage] = useState({ type: '', text: '' });
   const [selectedBazaar, setSelectedBazaar] = useState(null);
   const [selectedBooth, setSelectedBooth] = useState(null);
+  const [sortDirection, setSortDirection] = useState('asc'); // 'asc' = soonest first
 
   useEffect(() => {
     loadPublicEvents();
@@ -39,7 +44,25 @@ const UserDashboard = ({ user }) => {
         studentStaffId: user.username || ''
       });
     }
+    loadFavoritesIfNeeded();
   }, [user]);
+
+  const loadFavoritesIfNeeded = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      const rawUser = localStorage.getItem('user');
+      if (!token || !rawUser) return;
+      const userObj = JSON.parse(rawUser);
+      const allowed = ['Student', 'Staff', 'TeacherAssistant', 'Professor'];
+      if (!allowed.includes(userObj.userType)) return;
+      const resp = await eventAPI.getFavorites(token);
+      const favs = resp.data.favorites || [];
+      const set = new Set(favs.map(f => `${f.eventType}:${f.event?._id || f.event}`));
+      setFavoritesSet(set);
+    } catch (err) {
+      // ignore errors silently
+    }
+  };
 
   const loadPublicEvents = async () => {
     try {
@@ -149,6 +172,73 @@ const UserDashboard = ({ user }) => {
     });
   };
 
+  // Enhanced filter wrapper that applies additional explicit filters
+  const applyFilters = (list, type) => {
+    let out = filterEvents(list, type);
+
+    if (filterLocation && filterLocation.trim()) {
+      const loc = filterLocation.toLowerCase();
+      out = out.filter(ev => (ev.location || '').toLowerCase().includes(loc));
+    }
+
+    if (filterProfessor && filterProfessor.trim()) {
+      const prof = filterProfessor.toLowerCase();
+      out = out.filter(ev => {
+        if (type === 'workshops') {
+          const names = (ev.professorsParticipating || []).map(p => `${p.firstName} ${p.lastName}`).join(' ').toLowerCase();
+          if (names.includes(prof)) return true;
+          if ((ev.facultyResponsible || '').toLowerCase().includes(prof)) return true;
+        }
+        if (type === 'conferences') {
+          // try common fields that may contain professor names
+          if ((ev.organizers || '').toLowerCase().includes(prof)) return true;
+          if ((ev.speakers || '').toLowerCase().includes(prof)) return true;
+        }
+        // fallback: check event name/description
+        if ((ev.name || '').toLowerCase().includes(prof)) return true;
+        return false;
+      });
+    }
+
+    if (filterDate) {
+      const target = new Date(filterDate).toDateString();
+      out = out.filter(ev => {
+        const dt = parseEventStart(ev, type).toDateString();
+        return dt === target;
+      });
+    }
+
+    return out;
+  };
+
+  const parseEventStart = (evt, type) => {
+    try {
+      if (!evt) return new Date(0);
+      if (type === 'gymSession') {
+        const date = evt.date || evt.startDateTime || null;
+        const time = evt.time || '00:00';
+        if (!date) return new Date(0);
+        const dt = new Date(date);
+        const [hh, mm] = time.split(':').map(n => parseInt(n, 10));
+        dt.setHours(hh || 0, mm || 0, 0, 0);
+        return dt;
+      }
+      return new Date(evt.startDateTime || evt.date || 0);
+    } catch (err) {
+      return new Date(0);
+    }
+  };
+
+  const sortEvents = (list, type) => {
+    if (!Array.isArray(list)) return [];
+    return [...list].sort((a, b) => {
+      const da = parseEventStart(a, type).getTime();
+      const db = parseEventStart(b, type).getTime();
+      if (da === db) return 0;
+      return sortDirection === 'asc' ? da - db : db - da;
+    });
+  };
+
   const handleRegisterClick = (event, type) => {
     const status = getEventStatus(event);
     if (status.status !== 'registration-open') {
@@ -195,9 +285,9 @@ const UserDashboard = ({ user }) => {
   };
 
   // Get filtered events for each type
-  const filteredBazaars = filterEvents(events.bazaars, 'bazaars');
-  const filteredTrips = filterEvents(events.trips, 'trips');
-  const filteredWorkshops = filterEvents(events.workshops, 'workshops');
+  const filteredBazaars = applyFilters(events.bazaars || [], 'bazaars');
+  const filteredTrips = applyFilters(events.trips || [], 'trips');
+  const filteredWorkshops = applyFilters(events.workshops || [], 'workshops');
 
   const renderBazaars = () => (
     <div className="events-list">
@@ -206,15 +296,57 @@ const UserDashboard = ({ user }) => {
           <p>{searchTerm || eventTypeFilter !== 'all' ? 'No bazaars found matching your search criteria.' : 'No bazaars available at the moment.'}</p>
         </div>
       ) : (
-        filteredBazaars.map((bazaar) => {
+        sortEvents(filteredBazaars, 'bazaar').map((bazaar) => {
           const status = getEventStatus(bazaar);
           return (
             <div key={bazaar._id} className="event-card" onClick={() => setSelectedBazaar(bazaar)} style={{ cursor: 'pointer' }}>
               <div className="event-header">
-                <h3>{bazaar.name}</h3>
-                <span className="event-status" style={{ backgroundColor: status.color }}>
-                  {status.text}
-                </span>
+                      <h3>{bazaar.name}</h3>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        {(() => {
+                          try {
+                            const rawUser = localStorage.getItem('user');
+                            const user = rawUser ? JSON.parse(rawUser) : null;
+                            const allowed = ['Student', 'Staff', 'TeacherAssistant', 'Professor'];
+                            if (!user || !allowed.includes(user.userType)) return null;
+                            const key = `bazaar:${bazaar._id}`;
+                            const isFav = favoritesSet.has(key);
+                            return (
+                              <button
+                                className={`favorite-button ${isFav ? 'favorited' : ''}`}
+                                onClick={async (e) => {
+                                  e.stopPropagation();
+                                  const token = localStorage.getItem('token');
+                                  try {
+                                    if (!isFav) {
+                                      await eventAPI.addFavorite('bazaar', bazaar._id, token);
+                                      setFavoritesSet(prev => new Set(prev).add(key));
+                                    } else {
+                                      await eventAPI.removeFavorite('bazaar', bazaar._id, token);
+                                      setFavoritesSet(prev => {
+                                        const copy = new Set(prev);
+                                        copy.delete(key);
+                                        return copy;
+                                      });
+                                    }
+                                  } catch (err) {
+                                    setMessage({ type: 'error', text: err.message || 'Failed to update favorite' });
+                                    setTimeout(() => setMessage({ type: '', text: '' }), 4000);
+                                  }
+                                }}
+                                title={isFav ? 'Remove from favorites' : 'Add to favorites'}
+                              >
+                                {isFav ? '♥' : '♡'}
+                              </button>
+                            );
+                          } catch (err) {
+                            return null;
+                          }
+                        })()}
+                        <span className="event-status" style={{ backgroundColor: status.color }}>
+                          {status.text}
+                        </span>
+                      </div>
               </div>
               <div className="event-details">
                 <p><strong>Location:</strong> {bazaar.location}</p>
@@ -242,15 +374,57 @@ const UserDashboard = ({ user }) => {
           <p>{searchTerm || eventTypeFilter !== 'all' ? 'No trips found matching your search criteria.' : 'No trips available at the moment.'}</p>
         </div>
       ) : (
-        filteredTrips.map((trip) => {
+        sortEvents(filteredTrips, 'trip').map((trip) => {
           const status = getEventStatus(trip);
           return (
             <div key={trip._id} className="event-card">
               <div className="event-header">
-                <h3>{trip.name}</h3>
-                <span className="event-status" style={{ backgroundColor: status.color }}>
-                  {status.text}
-                </span>
+                  <h3>{trip.name}</h3>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    {(() => {
+                      try {
+                        const rawUser = localStorage.getItem('user');
+                        const user = rawUser ? JSON.parse(rawUser) : null;
+                        const allowed = ['Student', 'Staff', 'TeacherAssistant', 'Professor'];
+                        if (!user || !allowed.includes(user.userType)) return null;
+                        const key = `trip:${trip._id}`;
+                        const isFav = favoritesSet.has(key);
+                        return (
+                          <button
+                            className={`favorite-button ${isFav ? 'favorited' : ''}`}
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              const token = localStorage.getItem('token');
+                              try {
+                                if (!isFav) {
+                                  await eventAPI.addFavorite('trip', trip._id, token);
+                                  setFavoritesSet(prev => new Set(prev).add(key));
+                                } else {
+                                  await eventAPI.removeFavorite('trip', trip._id, token);
+                                  setFavoritesSet(prev => {
+                                    const copy = new Set(prev);
+                                    copy.delete(key);
+                                    return copy;
+                                  });
+                                }
+                              } catch (err) {
+                                setMessage({ type: 'error', text: err.message || 'Failed to update favorite' });
+                                setTimeout(() => setMessage({ type: '', text: '' }), 4000);
+                              }
+                            }}
+                            title={isFav ? 'Remove from favorites' : 'Add to favorites'}
+                          >
+                            {isFav ? '♥' : '♡'}
+                          </button>
+                        );
+                      } catch (err) {
+                        return null;
+                      }
+                    })()}
+                    <span className="event-status" style={{ backgroundColor: status.color }}>
+                      {status.text}
+                    </span>
+                  </div>
               </div>
               <div className="event-details">
                 <p><strong>Location:</strong> {trip.location}</p>
@@ -285,15 +459,57 @@ const UserDashboard = ({ user }) => {
           <p>{searchTerm || eventTypeFilter !== 'all' ? 'No workshops found matching your search criteria.' : 'No workshops available at the moment.'}</p>
         </div>
       ) : (
-        filteredWorkshops.map((workshop) => {
+        sortEvents(filteredWorkshops, 'workshop').map((workshop) => {
           const status = getEventStatus(workshop);
           return (
             <div key={workshop._id} className="event-card">
               <div className="event-header">
-                <h3>{workshop.name}</h3>
-                <span className="event-status" style={{ backgroundColor: status.color }}>
-                  {status.text}
-                </span>
+                  <h3>{workshop.name}</h3>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    {(() => {
+                      try {
+                        const rawUser = localStorage.getItem('user');
+                        const user = rawUser ? JSON.parse(rawUser) : null;
+                        const allowed = ['Student', 'Staff', 'TeacherAssistant', 'Professor'];
+                        if (!user || !allowed.includes(user.userType)) return null;
+                        const key = `workshop:${workshop._id}`;
+                        const isFav = favoritesSet.has(key);
+                        return (
+                          <button
+                            className={`favorite-button ${isFav ? 'favorited' : ''}`}
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              const token = localStorage.getItem('token');
+                              try {
+                                if (!isFav) {
+                                  await eventAPI.addFavorite('workshop', workshop._id, token);
+                                  setFavoritesSet(prev => new Set(prev).add(key));
+                                } else {
+                                  await eventAPI.removeFavorite('workshop', workshop._id, token);
+                                  setFavoritesSet(prev => {
+                                    const copy = new Set(prev);
+                                    copy.delete(key);
+                                    return copy;
+                                  });
+                                }
+                              } catch (err) {
+                                setMessage({ type: 'error', text: err.message || 'Failed to update favorite' });
+                                setTimeout(() => setMessage({ type: '', text: '' }), 4000);
+                              }
+                            }}
+                            title={isFav ? 'Remove from favorites' : 'Add to favorites'}
+                          >
+                            {isFav ? '♥' : '♡'}
+                          </button>
+                        );
+                      } catch (err) {
+                        return null;
+                      }
+                    })()}
+                    <span className="event-status" style={{ backgroundColor: status.color }}>
+                      {status.text}
+                    </span>
+                  </div>
               </div>
               <div className="event-details">
                 <p><strong>Location:</strong> {workshop.location}</p>
@@ -414,7 +630,7 @@ const UserDashboard = ({ user }) => {
         <p>Your Dashboard - View available events and activities</p>
       </div>
 
-      {/* Search and Filter Controls */}
+      {/* Search, Filter and Sort Controls */}
       <div className="search-controls">
         <div className="search-section">
           <input
@@ -425,21 +641,64 @@ const UserDashboard = ({ user }) => {
             className="search-input"
           />
         </div>
-        <div className="filter-section">
-          <select
-            value={eventTypeFilter}
-            onChange={(e) => setEventTypeFilter(e.target.value)}
-            className="filter-select"
-          >
-            <option value="all">All Event Types</option>
-            <option value="bazaars">Bazaars</option>
-            <option value="trips">Trips</option>
-            <option value="workshops">Workshops</option>
-          </select>
+        <div className="controls-right">
+          <div className="filter-section">
+            <select
+              value={eventTypeFilter}
+              onChange={(e) => setEventTypeFilter(e.target.value)}
+              className="filter-select"
+            >
+              <option value="all">All Event Types</option>
+              <option value="bazaars">Bazaars</option>
+              <option value="trips">Trips</option>
+              <option value="workshops">Workshops</option>
+              <option value="conferences">Conferences</option>
+              <option value="gymSessions">Gym Sessions</option>
+            </select>
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input
+              type="text"
+              placeholder="Professor name"
+              value={filterProfessor}
+              onChange={(e) => setFilterProfessor(e.target.value)}
+              className="search-input"
+              style={{ minWidth: 180 }}
+            />
+
+            <input
+              type="text"
+              placeholder="Location"
+              value={filterLocation}
+              onChange={(e) => setFilterLocation(e.target.value)}
+              className="search-input"
+              style={{ minWidth: 140 }}
+            />
+
+            <input
+              type="date"
+              value={filterDate}
+              onChange={(e) => setFilterDate(e.target.value)}
+              className="form-select"
+              style={{ padding: '8px 10px' }}
+            />
+
+            {user && (user.userType === 'Student' || user.userType === 'Staff' || user.userType === 'TeacherAssistant' || user.userType === 'Professor' || user.userType === 'Admin') && (
+              <div className="sort-control">
+                <label>Sort:</label>
+                <select className="form-select" value={sortDirection} onChange={(e) => setSortDirection(e.target.value)}>
+                  <option value="asc">Soonest first</option>
+                  <option value="desc">Latest first</option>
+                </select>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
       {/* Event Type Tabs */}
+      
       <div className="event-tabs">
         <button 
           className={`tab-button ${activeTab === 'bazaars' ? 'active' : ''}`}

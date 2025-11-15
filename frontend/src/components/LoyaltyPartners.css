@@ -1,0 +1,66 @@
+.loyalty-page {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 20px;
+}
+.partners-table {
+  margin-top: 16px;
+  border: 1px solid #e9ecef;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 8px 20px rgba(0,0,0,0.06);
+}
+.row {
+  display: grid;
+  grid-template-columns: 1.5fr 0.6fr 0.8fr 2fr;
+  gap: 12px;
+  padding: 14px 18px;
+  align-items: center;
+  border-bottom: 1px solid #f1f3f5;
+}
+.row.header { background: #f8f9fa; font-weight: 700; }
+.cell { color: #333; }
+.terms { white-space: pre-wrap; }
+.error { color: #e74c3c; }
+
+.loyalty-page .controls {
+  display:flex; align-items:center; gap:12px; margin-bottom:12px;
+}
+.loyalty-page select, .loyalty-page input {
+  padding: 10px 12px; border: 2px solid #e1e5e9; border-radius: 8px; font-size: 15px;
+}
+.loyalty-page select:focus, .loyalty-page input:focus {
+  outline:none; border-color:#667eea; box-shadow:0 0 0 6px rgba(102,126,234,0.06);
+}
+
+.partners-table .row:hover { background: #fff; }
+
+.pagination-controls {
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:12px;
+  margin-top:16px;
+}
+.pagination-controls button {
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: none;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  font-weight:600;
+  cursor:pointer;
+  box-shadow: 0 8px 20px rgba(102,126,234,0.12);
+}
+.pagination-controls button:disabled {
+  background: #f1f3f5;
+  color: #999;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.pagination-controls span { color: #333; font-weight:600 }
+
+@media (max-width: 768px) {
+  .row { grid-template-columns: 1fr 0.8fr; }
+  .row .cell:nth-child(3), .row .cell:nth-child(4) { display: none; }
+}

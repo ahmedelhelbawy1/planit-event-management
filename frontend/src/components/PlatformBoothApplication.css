@@ -222,6 +222,14 @@
   margin-bottom: 10px;
 }
 
+.attendee-row input[type="file"] {
+  flex: 0 0 220px;
+  padding: 6px 8px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  background: #fff;
+}
+
 .attendee-row input {
   flex: 1;
   padding: 10px 15px;

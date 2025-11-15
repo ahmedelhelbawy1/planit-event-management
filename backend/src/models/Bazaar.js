@@ -31,6 +31,16 @@ const bazaarSchema = new mongoose.Schema({
     type: Date,
     required: true
   },
+  accessControl: {
+    isRestricted: {
+      type: Boolean,
+      default: false
+    },
+    allowedUserTypes: [{
+      type: String,
+      enum: ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor']
+    }]
+  },
   vendorApplications: [{
     vendor: {
       type: mongoose.Schema.Types.ObjectId,
@@ -80,17 +90,6 @@ const bazaarSchema = new mongoose.Schema({
   isActive: {
     type: Boolean,
     default: true
-  },
-  // Access control for event registration
-  accessControl: {
-    allowedUserTypes: [{
-      type: String,
-      enum: ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor']
-    }],
-    isRestricted: {
-      type: Boolean,
-      default: false
-    }
   }
 }, {
   timestamps: true
@@ -128,7 +127,7 @@ bazaarSchema.methods.hasEnded = function() {
   return new Date() > this.endDateTime;
 };
 
-// Method to check if user can register based on access control
+// Method to check if a user can register for this bazaar
 bazaarSchema.methods.canUserRegister = function(userType) {
   // If access is not restricted, all users can register
   if (!this.accessControl.isRestricted) {

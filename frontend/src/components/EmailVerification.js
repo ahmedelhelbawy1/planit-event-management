@@ -8,6 +8,8 @@ const EmailVerification = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState({ type: '', text: '' });
+  const [resendEmail, setResendEmail] = useState('');
+  const [resendStatus, setResendStatus] = useState({ sending: false, message: '', success: null });
 
   useEffect(() => {
     const verifyEmail = async () => {
@@ -44,6 +46,23 @@ const EmailVerification = () => {
     }
   }, [token, navigate]);
 
+  const handleResend = async (e) => {
+    e.preventDefault();
+    const emailToSend = resendEmail || '';
+    if (!emailToSend || !/\S+@\S+/.test(emailToSend)) {
+      setResendStatus({ sending: false, message: 'Please enter a valid email address', success: false });
+      return;
+    }
+    setResendStatus({ sending: true, message: '', success: null });
+    try {
+      const resp = await authAPI.resendVerification(emailToSend);
+      setResendStatus({ sending: false, message: resp.message || 'Verification email resent', success: true });
+    } catch (err) {
+      const msg = err?.message || (typeof err === 'string' ? err : 'Failed to resend');
+      setResendStatus({ sending: false, message: msg, success: false });
+    }
+  };
+
   return (
     <div className="verification-container">
       <div className="verification-card">
@@ -78,18 +97,29 @@ const EmailVerification = () => {
             
             {message.type === 'error' && (
               <div className="verification-actions">
-                <button 
-                  onClick={() => navigate('/login')}
-                  className="action-btn primary"
-                >
-                  Go to Login
-                </button>
-                <button 
-                  onClick={() => navigate('/')}
-                  className="action-btn secondary"
-                >
-                  Go to Signup
-                </button>
+                <div style={{ width: '100%', maxWidth: 420 }}>
+                  <form onSubmit={handleResend} style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
+                    <input
+                      type="email"
+                      placeholder="Enter your email to resend verification"
+                      value={resendEmail}
+                      onChange={(e) => setResendEmail(e.target.value)}
+                      style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #e1e5e9', flex: 1 }}
+                    />
+                    <button type="submit" className="action-btn primary" disabled={resendStatus.sending}>
+                      {resendStatus.sending ? 'Sending...' : 'Resend'}
+                    </button>
+                  </form>
+                  {resendStatus.message && (
+                    <div style={{ marginTop: 12 }} className={`verification-message ${resendStatus.success ? 'success' : 'error'}`}>
+                      {resendStatus.message}
+                    </div>
+                  )}
+                  <div style={{ marginTop: 10, display: 'flex', gap: 8, justifyContent: 'center' }}>
+                    <button onClick={() => navigate('/login')} className="action-btn secondary">Go to Login</button>
+                    <button onClick={() => navigate('/')} className="action-btn secondary">Go to Signup</button>
+                  </div>
+                </div>
               </div>
             )}
           </>
