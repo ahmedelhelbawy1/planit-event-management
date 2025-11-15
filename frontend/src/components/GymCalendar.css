@@ -1,0 +1,101 @@
+.gym-calendar {
+  padding: 16px;
+}
+
+.calendar-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.calendar-header .nav {
+  border: none;
+  background: #eee;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.month-label {
+  margin: 0;
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+}
+
+.weekday {
+  text-align: center;
+  font-weight: 600;
+  color: #666;
+}
+
+.day-cell {
+  min-height: 100px;
+  border: 1px solid #e5e5e5;
+  border-radius: 8px;
+  padding: 6px;
+  background: #fff;
+}
+
+.day-cell.faded {
+  background: #fafafa;
+  color: #aaa;
+}
+
+.day-cell.today {
+  border-color: #007bff;
+  box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.1);
+}
+
+.date-number {
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.session-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.session-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #f0f7ff;
+  color: #0a58ca;
+  padding: 4px 6px;
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pill-type {
+  font-weight: 600;
+}
+
+.pill-time {
+  opacity: 0.8;
+}
+
+.more-pill {
+  font-size: 12px;
+  color: #555;
+}
+
+.calendar-loading,
+.calendar-error {
+  text-align: center;
+  padding: 16px;
+  color: #666;
+}
+
+
+
