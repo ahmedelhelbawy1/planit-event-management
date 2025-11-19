@@ -1,12 +1,40 @@
 import axios from 'axios';
 
-// Create axios instance with base configuration
 const api = axios.create({
   baseURL: 'http://localhost:4000/api',
-  headers: {
-    'Content-Type': 'application/json',
-  },
+  headers: { 'Content-Type': 'application/json' }
 });
+
+api.interceptors.request.use(
+  (config) => {
+    console.log(`API Request: ${config.method?.toUpperCase()} ${config.url} Token: ${config.headers.Authorization ? 'present' : 'missing'}`);
+    console.log('Full request URL:', config.baseURL + config.url);
+    console.log('Request config:', config);
+
+    const token = localStorage.getItem('token');
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    return config;
+  },
+  (error) => {
+    console.error('Request error:', error);
+    return Promise.reject(error);
+  }
+);
+
+api.interceptors.response.use(
+  (response) => {
+    console.log('API Response:', response.status, response.config.url);
+    return response;
+  },
+  (error) => {
+    console.log('API Error:', error.response?.status, error.config?.url, error.response?.data);
+    return Promise.reject(error);
+  }
+);
+
+
 
 // API service functions
 export const authAPI = {
@@ -274,6 +302,40 @@ export const eventAPI = {
     try {
       const config = token ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
       const response = await api.get('/events/workshops', config);
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  getWorkshopParticipants: async (workshopId, token) => {
+    try {
+      const config = token ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
+      const response = await api.get(`/events/workshops/${workshopId}/participants`, config);
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  sendWorkshopCertificate: async (workshopId, registrationId, token) => {
+    try {
+      const response = await api.post(
+        `/events/workshops/${workshopId}/registrations/${registrationId}/certificate`,
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+  
+  getCertificateWorkshops: async (token) => {
+    try {
+      const response = await api.get('/events/workshops/certificates', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
       return response.data;
     } catch (error) {
       throw error.response?.data || error.message;
@@ -578,6 +640,17 @@ export const eventAPI = {
     }
   },
 
+  withdrawBazaarApplication: async (bazaarId, token) => {
+    try {
+      const response = await api.delete(`/events/bazaars/${bazaarId}/withdraw`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
   getAllBazaarApplications: async (token) => {
     try {
       const response = await api.get('/events/bazaar-applications/all', {
@@ -795,6 +868,62 @@ export const eventAPI = {
       throw error.response?.data || error.message;
     }
   },
+
+  // Access Control API methods
+  updateWorkshopAccessControl: async (workshopId, accessControlData, token) => {
+    try {
+      const response = await api.put(`/events/workshops/${workshopId}/access-control`, accessControlData, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  updateTripAccessControl: async (tripId, accessControlData, token) => {
+    try {
+      const response = await api.put(`/events/trips/${tripId}/access-control`, accessControlData, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  updateBazaarAccessControl: async (bazaarId, accessControlData, token) => {
+    try {
+      const response = await api.put(`/events/bazaars/${bazaarId}/access-control`, accessControlData, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  updateConferenceAccessControl: async (conferenceId, accessControlData, token) => {
+    try {
+      const response = await api.put(`/events/conferences/${conferenceId}/access-control`, accessControlData, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  updateGymSessionAccessControl: async (gymSessionId, accessControlData, token) => {
+    try {
+      const response = await api.put(`/events/gym-sessions/${gymSessionId}/access-control`, accessControlData, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  }
 };
 
 // Court API functions
@@ -851,9 +980,98 @@ export const notificationsAPI = {
     }
   },
 
-  markAsRead: async (id, token) => {
+  markAsRead: async (notificationId, token) => {
     try {
-      const response = await api.post(`/notifications/${id}/read`, {}, {
+      const response = await api.put(`/notifications/${notificationId}/read`, {}, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  }
+};
+
+// Vendor Poll API
+export const vendorPollAPI = {
+  // Get active polls
+  getActivePolls: async (token) => {
+    try {
+      const response = await api.get('/vendor-polls/active', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Get poll by ID
+  getPollById: async (pollId, token) => {
+    try {
+      const response = await api.get(`/vendor-polls/${pollId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Vote in poll
+  voteInPoll: async (pollId, selectedApplicationId, token) => {
+    try {
+      const response = await api.post(`/vendor-polls/${pollId}/vote`, {
+        selectedApplicationId
+      }, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Create vendor poll (Events Office only)
+  createVendorPoll: async (pollData, token) => {
+    try {
+      const response = await api.post('/vendor-polls', pollData, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Get poll results (Events Office only)
+  getPollResults: async (pollId, token) => {
+    try {
+      const response = await api.get(`/vendor-polls/${pollId}/results`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Close poll (Events Office only)
+  closePoll: async (pollId, token) => {
+    try {
+      const response = await api.post(`/vendor-polls/${pollId}/close`, {}, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Get all polls (Events Office only)
+  getAllPolls: async (token) => {
+    try {
+      const response = await api.get('/vendor-polls/all/admin', {
         headers: { Authorization: `Bearer ${token}` }
       });
       return response.data;

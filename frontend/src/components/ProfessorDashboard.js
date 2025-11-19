@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { eventAPI, professorAPI } from '../services/api';
 import CreateWorkshopForm from './CreateWorkshopForm';
 import EditWorkshopModal from './EditWorkshopModal';
+import WorkshopParticipantsModal from './WorkshopParticipantsModal';
 import './ProfessorDashboard.css';
 
 const ProfessorDashboard = ({ user }) => {
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('my-workshops');
   const [workshops, setWorkshops] = useState([]);
   const [favoritesSet, setFavoritesSet] = useState(new Set());
@@ -12,6 +15,7 @@ const ProfessorDashboard = ({ user }) => {
   const [error, setError] = useState('');
   const [message, setMessage] = useState({ type: '', text: '' });
   const [editingWorkshop, setEditingWorkshop] = useState(null);
+  const [participantsWorkshop, setParticipantsWorkshop] = useState(null);
 
   useEffect(() => {
     loadWorkshops();
@@ -141,6 +145,38 @@ const ProfessorDashboard = ({ user }) => {
             <div className="workshop-header">
               <h3>{workshop.name}</h3>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                {/* View Participants button for professors */}
+                {(() => {
+                  const rawUser = localStorage.getItem('user');
+                  const user = rawUser ? JSON.parse(rawUser) : null;
+                  if (user && user.userType === 'Professor') {
+                    return (
+                      <button 
+                        className="participants-button"
+                        onClick={() => setParticipantsWorkshop(workshop)}
+                        style={{
+                          backgroundColor: '#007bff',
+                          color: 'white',
+                          border: 'none',
+                          padding: '8px 16px',
+                          borderRadius: '6px',
+                          fontSize: '16px',
+                          fontWeight: '600',
+                          cursor: 'pointer',
+                          transition: 'background-color 0.2s ease',
+                          marginRight: '4px'
+                        }}
+                        onMouseOver={(e) => e.target.style.backgroundColor = '#0056b3'}
+                        onMouseOut={(e) => e.target.style.backgroundColor = '#007bff'}
+                        title="View workshop participants"
+                      >
+                        View Participants ({workshop.registrations?.length || 0})
+                      </button>
+                    );
+                  }
+                  return null;
+                })()}
+                
                 {/* Favorite heart for professors/students/etc. */}
                 {(() => {
                   try {
@@ -181,6 +217,7 @@ const ProfessorDashboard = ({ user }) => {
                     return null;
                   }
                 })()}
+                
                 {getStatusBadge(workshop.status)}
               </div>
             </div>
@@ -200,9 +237,6 @@ const ProfessorDashboard = ({ user }) => {
               </div>
               <div className="detail-row">
                 <strong>Capacity:</strong> {workshop.capacity} participants
-              </div>
-              <div className="detail-row">
-                <strong>Budget:</strong> {workshop.requiredBudget} EGP ({workshop.fundingSource})
               </div>
               <div className="detail-row">
                 <strong>Registration Deadline:</strong> {formatDateTime(workshop.registrationDeadline)}
@@ -274,6 +308,12 @@ const ProfessorDashboard = ({ user }) => {
         >
           Create Workshop
         </button>
+        <button
+          className="tab-button"
+          onClick={() => navigate('/certificates')}
+        >
+          Certificates
+        </button>
       </div>
 
       {/* Tab Content */}
@@ -291,6 +331,15 @@ const ProfessorDashboard = ({ user }) => {
           isOpen={!!editingWorkshop}
           onClose={() => setEditingWorkshop(null)}
           onSuccess={handleWorkshopUpdated}
+        />
+      )}
+
+      {/* Workshop Participants Modal */}
+      {participantsWorkshop && (
+        <WorkshopParticipantsModal
+          workshop={participantsWorkshop}
+          isOpen={!!participantsWorkshop}
+          onClose={() => setParticipantsWorkshop(null)}
         />
       )}
     </div>

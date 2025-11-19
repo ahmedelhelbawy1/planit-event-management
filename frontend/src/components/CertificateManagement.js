@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { eventAPI } from '../services/api';
 import './CertificateManagement.css';
 
 const CertificateManagement = () => {
+  const location = useLocation();
   const [workshops, setWorkshops] = useState([]);
   const [selectedWorkshop, setSelectedWorkshop] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -17,16 +19,27 @@ const CertificateManagement = () => {
     try {
       setLoading(true);
       const token = localStorage.getItem('token');
-      const response = await eventAPI.getWorkshops(token);
-      
-      // Filter workshops that have ended and have registrations
-      const completedWorkshops = response.data.workshops.filter(workshop => {
-        const hasEnded = new Date() > new Date(workshop.endDateTime);
-        const hasRegistrations = workshop.registrations && workshop.registrations.length > 0;
-        return hasEnded && hasRegistrations;
-      });
+      const response = await eventAPI.getCertificateWorkshops(token);
+
+      // The backend already filters for finished workshops with registrations
+      const completedWorkshops = response.data.workshops;
       
       setWorkshops(completedWorkshops);
+
+      // If a workshopId query param is present, preselect that workshop
+      const params = new URLSearchParams(location.search);
+      const workshopId = params.get('workshopId');
+      if (workshopId) {
+        const found = completedWorkshops.find(w => w._id === workshopId);
+        if (found) {
+          setSelectedWorkshop(found);
+        } else {
+          setSelectedWorkshop(null);
+        }
+      } else if (completedWorkshops.length > 0 && !selectedWorkshop) {
+        // Auto-select the first workshop if none is selected
+        setSelectedWorkshop(completedWorkshops[0]);
+      }
     } catch (error) {
       setError('Failed to load workshops');
       console.error('Error loading workshops:', error);

@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { eventAPI } from '../services/api';
 import GymCalendar from './GymCalendar';
 import BazaarDetailsModal from './BazaarDetailsModal';
+import WorkshopDetailsModal from './WorkshopDetailsModal';
+import TripDetailsModal from './TripDetailsModal';
 import BoothDetailsModal from './BoothDetailsModal';
 import CourtsView from './CourtsView';
 import './UserDashboard.css';
@@ -30,6 +32,8 @@ const UserDashboard = ({ user }) => {
   const [registeringLoading, setRegisteringLoading] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
   const [selectedBazaar, setSelectedBazaar] = useState(null);
+  const [selectedWorkshop, setSelectedWorkshop] = useState(null);
+  const [selectedTrip, setSelectedTrip] = useState(null);
   const [selectedBooth, setSelectedBooth] = useState(null);
   const [sortDirection, setSortDirection] = useState('asc'); // 'asc' = soonest first
 
@@ -246,6 +250,25 @@ const UserDashboard = ({ user }) => {
       setTimeout(() => setMessage({ type: '', text: '' }), 5000);
       return;
     }
+
+    // Check access control restrictions
+    if (event.accessControl?.isRestricted) {
+      const rawUser = localStorage.getItem('user');
+      const user = rawUser ? JSON.parse(rawUser) : null;
+      
+      if (!user) {
+        setMessage({ type: 'error', text: 'You must be logged in to register for this event' });
+        setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+        return;
+      }
+
+      if (!event.accessControl.allowedUserTypes?.includes(user.userType)) {
+        setMessage({ type: 'error', text: `This event is restricted to ${event.accessControl.allowedUserTypes.join(', ')} users. You cannot register.` });
+        setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+        return;
+      }
+    }
+
     setRegisteringFor({ event, type });
   };
 
@@ -303,6 +326,11 @@ const UserDashboard = ({ user }) => {
               <div className="event-header">
                       <h3>{bazaar.name}</h3>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        {bazaar.accessControl?.isRestricted && (
+                          <span className="restricted-badge" title={`Restricted to ${bazaar.accessControl.allowedUserTypes?.join(', ') || 'certain users'}`}>
+                            🔒 Restricted
+                          </span>
+                        )}
                         {(() => {
                           try {
                             const rawUser = localStorage.getItem('user');
@@ -377,10 +405,15 @@ const UserDashboard = ({ user }) => {
         sortEvents(filteredTrips, 'trip').map((trip) => {
           const status = getEventStatus(trip);
           return (
-            <div key={trip._id} className="event-card">
+            <div key={trip._id} className="event-card" onClick={() => setSelectedTrip(trip)} style={{ cursor: 'pointer' }}>
               <div className="event-header">
                   <h3>{trip.name}</h3>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    {trip.accessControl?.isRestricted && (
+                      <span className="restricted-badge" title={`Restricted to ${trip.accessControl.allowedUserTypes?.join(', ') || 'certain users'}`}>
+                        🔒 Restricted
+                      </span>
+                    )}
                     {(() => {
                       try {
                         const rawUser = localStorage.getItem('user');
@@ -436,7 +469,8 @@ const UserDashboard = ({ user }) => {
                 <p><strong>Description:</strong> {trip.shortDescription}</p>
                 {status.status === 'registration-open' && 
                  user && 
-                 (user.userType === 'Student' || user.userType === 'Staff' || user.userType === 'TeacherAssistant' || user.userType === 'Professor') && (
+                 (user.userType === 'Student' || user.userType === 'Staff' || user.userType === 'TeacherAssistant' || user.userType === 'Professor' || user.userType === 'Vendor') &&
+                 (!trip.accessControl?.isRestricted || trip.accessControl.allowedUserTypes?.includes(user.userType)) && (
                   <button 
                     className="register-button"
                     onClick={() => handleRegisterClick(trip, 'trip')}
@@ -462,10 +496,18 @@ const UserDashboard = ({ user }) => {
         sortEvents(filteredWorkshops, 'workshop').map((workshop) => {
           const status = getEventStatus(workshop);
           return (
-            <div key={workshop._id} className="event-card">
+            <div key={workshop._id} className="event-card" onClick={() => {
+              console.log('Workshop card clicked:', workshop);
+              setSelectedWorkshop(workshop);
+            }} style={{ cursor: 'pointer' }}>
               <div className="event-header">
                   <h3>{workshop.name}</h3>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    {workshop.accessControl?.isRestricted && (
+                      <span className="restricted-badge" title={`Restricted to ${workshop.accessControl.allowedUserTypes?.join(', ') || 'certain users'}`}>
+                        🔒 Restricted
+                      </span>
+                    )}
                     {(() => {
                       try {
                         const rawUser = localStorage.getItem('user');
@@ -524,7 +566,8 @@ const UserDashboard = ({ user }) => {
                 )}
                 {status.status === 'registration-open' && 
                  user && 
-                 (user.userType === 'Student' || user.userType === 'Staff' || user.userType === 'TeacherAssistant' || user.userType === 'Professor') && (
+                 (user.userType === 'Student' || user.userType === 'Staff' || user.userType === 'TeacherAssistant' || user.userType === 'Professor' || user.userType === 'Vendor') &&
+                 (!workshop.accessControl?.isRestricted || workshop.accessControl.allowedUserTypes?.includes(user.userType)) && (
                   <button 
                     className="register-button"
                     onClick={() => handleRegisterClick(workshop, 'workshop')}
@@ -657,14 +700,13 @@ const UserDashboard = ({ user }) => {
             </select>
           </div>
 
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div className="filter-inputs-group">
             <input
               type="text"
-              placeholder="Professor name"
+              placeholder="Professor"
               value={filterProfessor}
               onChange={(e) => setFilterProfessor(e.target.value)}
-              className="search-input"
-              style={{ minWidth: 180 }}
+              className="filter-input"
             />
 
             <input
@@ -672,24 +714,21 @@ const UserDashboard = ({ user }) => {
               placeholder="Location"
               value={filterLocation}
               onChange={(e) => setFilterLocation(e.target.value)}
-              className="search-input"
-              style={{ minWidth: 140 }}
+              className="filter-input"
             />
 
             <input
               type="date"
               value={filterDate}
               onChange={(e) => setFilterDate(e.target.value)}
-              className="form-select"
-              style={{ padding: '8px 10px' }}
+              className="filter-input"
             />
 
             {user && (user.userType === 'Student' || user.userType === 'Staff' || user.userType === 'TeacherAssistant' || user.userType === 'Professor' || user.userType === 'Admin') && (
-              <div className="sort-control">
-                <label>Sort:</label>
-                <select className="form-select" value={sortDirection} onChange={(e) => setSortDirection(e.target.value)}>
-                  <option value="asc">Soonest first</option>
-                  <option value="desc">Latest first</option>
+              <div className="sort-control-inline">
+                <select className="sort-select" value={sortDirection} onChange={(e) => setSortDirection(e.target.value)}>
+                  <option value="asc">Soonest</option>
+                  <option value="desc">Latest</option>
                 </select>
               </div>
             )}
@@ -817,6 +856,20 @@ const UserDashboard = ({ user }) => {
         bazaar={selectedBazaar}
         isOpen={!!selectedBazaar}
         onClose={() => setSelectedBazaar(null)}
+      />
+
+      {/* Workshop Details Modal */}
+      <WorkshopDetailsModal
+        workshop={selectedWorkshop}
+        isOpen={!!selectedWorkshop}
+        onClose={() => setSelectedWorkshop(null)}
+      />
+
+      {/* Trip Details Modal */}
+      <TripDetailsModal
+        trip={selectedTrip}
+        isOpen={!!selectedTrip}
+        onClose={() => setSelectedTrip(null)}
       />
 
       {/* Booth Details Modal */}

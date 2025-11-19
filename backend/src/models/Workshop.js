@@ -78,6 +78,16 @@ const workshopSchema = new mongoose.Schema({
       enum: ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor']
     }]
   },
+  averageRating: {
+    type: Number,
+    default: 0,
+    min: 0,
+    max: 5
+  },
+  ratingCount: {
+    type: Number,
+    default: 0
+  },
   registrations: [{
     name: {
       type: String,
@@ -102,6 +112,17 @@ const workshopSchema = new mongoose.Schema({
     registeredAt: {
       type: Date,
       default: Date.now
+    },
+    certificateSent: {
+      type: Boolean,
+      default: false
+    },
+    certificateSentAt: {
+      type: Date
+    },
+    certificateFilePath: {
+      type: String,
+      trim: true
     }
   }],
   createdBy: {

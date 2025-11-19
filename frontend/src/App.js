@@ -6,7 +6,10 @@ import AdminPage from './components/AdminPage';
 import EventsDashboard from './components/EventsDashboard';
 import UserDashboard from './components/UserDashboard';
 import ProfessorDashboard from './components/ProfessorDashboard';
+import CertificateManagement from './components/CertificateManagement';
 import VendorDashboard from './components/VendorDashboard';
+import VendorPolls from './components/VendorPolls';
+import VendorPollManagement from './components/VendorPollManagement';
 import NotificationsBell from './components/NotificationsBell';
 import NotificationsPage from './components/NotificationsPage';
 import VisitPage from './components/VisitPage';
@@ -101,6 +104,9 @@ function App() {
                       <Link to="/workshops" className="nav-link">
                         My Workshops
                       </Link>
+                      <Link to="/certificates" className="nav-link">
+                        Certificates
+                      </Link>
                       <Link to="/my-registrations" className="nav-link">
                         My Registrations
                       </Link>
@@ -111,6 +117,11 @@ function App() {
                       <Link to="/dashboard" className="nav-link">
                         Dashboard
                       </Link>
+                      {user.userType === 'TeacherAssistant' && (
+                        <Link to="/certificates" className="nav-link">
+                          Certificates
+                        </Link>
+                      )}
                       <Link to="/my-registrations" className="nav-link">
                         My Registrations
                       </Link>
@@ -130,7 +141,10 @@ function App() {
                   )}
                   {/* Favorites link for students/staff/TAs/professors */}
                   {(user.userType === 'Student' || user.userType === 'Staff' || user.userType === 'TeacherAssistant' || user.userType === 'Professor') && (
-                    <Link to="/favorites" className="nav-link">Favorites</Link>
+                    <>
+                      <Link to="/favorites" className="nav-link">Favorites</Link>
+                      <Link to="/vendor-polls" className="nav-link">Vendor Polls</Link>
+                    </>
                   )}
                   {/* Loyalty partners link for all authenticated user roles */}
                   {(user.userType === 'Student' || user.userType === 'Staff' || user.userType === 'TeacherAssistant' || user.userType === 'Professor' || user.userType === 'EventsOffice' || user.userType === 'Admin') && (
@@ -163,9 +177,24 @@ function App() {
             <EventsDashboard user={user} /> : 
             <Navigate to="/login" />
           } />
+          <Route path="/vendor-polls" element={
+            user && (user.userType === 'Student' || user.userType === 'Staff' || user.userType === 'TeacherAssistant' || user.userType === 'Professor') ? 
+            <VendorPolls /> : 
+            <Navigate to="/login" />
+          } />
+          <Route path="/vendor-polls/manage" element={
+            user && user.userType === 'EventsOffice' ? 
+            <VendorPollManagement /> : 
+            <Navigate to="/login" />
+          } />
           <Route path="/workshops" element={
             user && user.userType === 'Professor' ? 
             <ProfessorDashboard user={user} /> : 
+            <Navigate to="/login" />
+          } />
+          <Route path="/certificates" element={
+            user && (user.userType === 'Professor' || user.userType === 'TeacherAssistant') ? 
+            <CertificateManagement /> : 
             <Navigate to="/login" />
           } />
           <Route path="/vendor" element={

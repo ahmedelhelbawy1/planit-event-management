@@ -597,7 +597,7 @@ const AdminPage = () => {
                         <div><small>{a.terms || ''}</small></div>
                       </div>
                       <div>
-                        <button className="btn" onClick={async () => { if (!confirm('Accept this application?')) return; const token = localStorage.getItem('token'); await eventAPI.acceptLoyaltyApplication(a._id, token); await loadLoyalty(); }}>Accept</button>
+                        <button className="btn" onClick={async () => { if (!window.confirm('Accept this application?')) return; const token = localStorage.getItem('token'); await eventAPI.acceptLoyaltyApplication(a._id, token); await loadLoyalty(); }}>Accept</button>
                         <button className="btn danger" style={{ marginLeft: 8 }} onClick={async () => { const reason = prompt('Enter rejection reason (optional)'); const token = localStorage.getItem('token'); await eventAPI.rejectLoyaltyApplication(a._id, reason || '', token); await loadLoyalty(); }}>Reject</button>
                       </div>
                     </div>

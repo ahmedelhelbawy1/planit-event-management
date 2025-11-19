@@ -91,8 +91,6 @@ const userSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
-<<<<<<< HEAD
-=======
   // Vendor verification files
   taxCardUrl: {
     type: String,
@@ -127,7 +125,6 @@ const userSchema = new mongoose.Schema({
       }
     }
   ],
->>>>>>> da1c0ed70881e2e47d9c11ab6271ab037e88d18c
   
   // Timestamps
   createdAt: {

@@ -34,7 +34,7 @@ const PartnersAdmin = () => {
   };
 
   const acceptApp = async (id) => {
-    if (!confirm('Accept this application and create partner?')) return;
+    if (!window.confirm('Accept this application and create partner?')) return;
     try {
       const token = localStorage.getItem('token');
       await eventAPI.acceptLoyaltyApplication(id, token);

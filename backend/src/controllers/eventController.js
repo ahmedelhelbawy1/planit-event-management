@@ -9,6 +9,8 @@ import fs from 'fs';
 import Notification from '../models/Notification.js';
 import { getIO } from '../utils/socket.js';
 import Joi from 'joi';
+import { generateCertificatePDF } from '../utils/certificateGenerator.js';
+import { sendCertificateEmail } from '../services/emailService.js';
 
 // Validation schemas
 const bazaarSchema = Joi.object({
@@ -94,6 +96,132 @@ export const createBazaar = async (req, res) => {
 
   } catch (error) {
     console.error('Create bazaar error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error'
+    });
+  }
+};
+
+export const sendWorkshopCertificate = async (req, res) => {
+  try {
+    const { id, registrationId } = req.params;
+
+    const allowedRoles = ['Professor', 'TeacherAssistant', 'EventsOffice'];
+    if (!allowedRoles.includes(req.user.userType)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only professors, teaching assistants and Events Office can send certificates'
+      });
+    }
+
+    const workshop = await Workshop.findById(id);
+
+    if (!workshop) {
+      return res.status(404).json({
+        success: false,
+        message: 'Workshop not found'
+      });
+    }
+
+    if (req.user.userType === 'Professor' && workshop.createdBy.toString() !== req.user.id) {
+      return res.status(403).json({
+        success: false,
+        message: 'You do not have permission to manage this workshop'
+      });
+    }
+
+    if (req.user.userType === 'TeacherAssistant') {
+      const isParticipating = (workshop.professorsParticipating || []).some(
+        (p) => p.toString() === req.user.id
+      );
+      if (!isParticipating) {
+        return res.status(403).json({
+          success: false,
+          message: 'You do not have permission to manage this workshop'
+        });
+      }
+    }
+
+    if (new Date() <= new Date(workshop.endDateTime)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Certificates can only be sent after the workshop has ended'
+      });
+    }
+
+    const registration = workshop.registrations.id(registrationId);
+
+    if (!registration) {
+      return res.status(404).json({
+        success: false,
+        message: 'Registration not found'
+      });
+    }
+
+    if (registration.certificateSent) {
+      return res.status(400).json({
+        success: false,
+        message: 'Certificate already sent for this participant'
+      });
+    }
+
+    const certificatesDir = path.join(process.cwd(), 'certificates');
+    if (!fs.existsSync(certificatesDir)) {
+      fs.mkdirSync(certificatesDir, { recursive: true });
+    }
+
+    const safeWorkshopName = workshop.name.replace(/[^a-z0-9]/gi, '_');
+    const safeRecipient = registration.name.replace(/[^a-z0-9]/gi, '_');
+    const fileName = `certificate_${safeWorkshopName}_${safeRecipient}_${registrationId}.pdf`;
+    const filePath = path.join(certificatesDir, fileName);
+
+    await generateCertificatePDF(
+      registration.name,
+      workshop.name,
+      workshop.endDateTime,
+      filePath
+    );
+
+    const emailResult = await sendCertificateEmail({
+      recipientName: registration.name,
+      recipientEmail: registration.email,
+      workshopName: workshop.name,
+      workshopDate: workshop.endDateTime,
+      attachmentPath: filePath
+    });
+
+    if (!emailResult.success) {
+      await fs.promises.unlink(filePath).catch(() => {});
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to send certificate email',
+        error: emailResult.error
+      });
+    }
+
+    registration.certificateSent = true;
+    registration.certificateSentAt = new Date();
+    registration.certificateFilePath = filePath;
+
+    await workshop.save();
+
+    return res.json({
+      success: true,
+      message: 'Certificate sent successfully',
+      data: {
+        registration: {
+          _id: registration._id,
+          name: registration.name,
+          email: registration.email,
+          certificateSent: registration.certificateSent,
+          certificateSentAt: registration.certificateSentAt
+        }
+      }
+    });
+
+  } catch (error) {
+    console.error('Send workshop certificate error:', error);
     res.status(500).json({
       success: false,
       message: 'Internal server error'
@@ -254,10 +382,58 @@ export const createWorkshop = async (req, res) => {
   }
 };
 
+export const getCertificateWorkshops = async (req, res) => {
+  try {
+    // Only professors, TAs, and Events Office can access certificate workshops
+    const allowedRoles = ['Professor', 'TeacherAssistant', 'EventsOffice'];
+    if (!allowedRoles.includes(req.user.userType)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only professors, teaching assistants and Events Office can manage certificates'
+      });
+    }
+
+    let query = {
+      status: 'published',
+      endDateTime: { $lt: new Date() }, // Workshop has ended
+      'registrations.0': { $exists: true } // Has at least one registration
+    };
+
+    // Filter based on user role
+    if (req.user.userType === 'Professor') {
+      // Professors see their own workshops
+      query.createdBy = req.user.id;
+    } else if (req.user.userType === 'TeacherAssistant') {
+      // TAs see workshops where they are listed as participating
+      query.professorsParticipating = req.user.id;
+    }
+    // Events office sees all workshops (no additional filter)
+
+    const workshops = await Workshop.find(query)
+      .populate('createdBy', 'username email firstName lastName')
+      .populate('professorsParticipating', 'username email firstName lastName')
+      .sort({ endDateTime: -1 });
+
+    res.json({
+      success: true,
+      data: {
+        workshops
+      }
+    });
+  } catch (error) {
+    console.error('Error fetching certificate workshops:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error'
+    });
+  }
+};
+
 export const getWorkshops = async (req, res) => {
   try {
     // Public users see only published workshops
     // Professors see their own workshops (all statuses)
+    // Teacher assistants see workshops they participate in
     // Events office sees all workshops
     
     let query = {};
@@ -268,6 +444,9 @@ export const getWorkshops = async (req, res) => {
     } else if (req.user.userType === 'Professor') {
       // Professors see their own workshops
       query.createdBy = req.user.id;
+    } else if (req.user.userType === 'TeacherAssistant') {
+      // TAs see workshops where they are listed as participating
+      query.professorsParticipating = req.user.id;
     } else if (req.user.userType === 'EventsOffice') {
       // Events office sees all workshops
       query = {};
@@ -1026,6 +1205,89 @@ export const requestWorkshopEdits = async (req, res) => {
   }
 };
 
+export const getWorkshopParticipants = async (req, res) => {
+  try {
+    console.log('🔍 getWorkshopParticipants called');
+    console.log('📝 Workshop ID:', req.params.id);
+    console.log('👤 User:', req.user ? `${req.user.username} (${req.user.userType})` : 'Not authenticated');
+    
+    const { id } = req.params;
+    
+    // Find the workshop
+    const workshop = await Workshop.findById(id)
+      .populate('registrations.userId', 'username firstName lastName email userType profile');
+    
+    if (!workshop) {
+      console.log('❌ Workshop not found');
+      return res.status(404).json({
+        success: false,
+        message: 'Workshop not found'
+      });
+    }
+    
+    console.log('✅ Workshop found:', workshop.name);
+    console.log('👥 Workshop created by:', workshop.createdBy);
+    console.log('🔐 Requesting user ID:', req.user.id);
+    
+    // Only professor who created the workshop or Events Office can view participants
+    if (req.user.userType !== 'EventsOffice' && workshop.createdBy.toString() !== req.user.id) {
+      console.log('❌ Access denied - not workshop creator');
+      return res.status(403).json({
+        success: false,
+        message: 'Only the workshop creator or Events Office can view participants'
+      });
+    }
+    
+    // Calculate remaining spots
+    const totalCapacity = workshop.capacity;
+    const registeredCount = workshop.registrations.length;
+    const remainingSpots = totalCapacity - registeredCount;
+    
+    // Format participants data
+    const participants = workshop.registrations.map(registration => ({
+      registrationId: registration._id,
+      registeredAt: registration.registeredAt,
+      user: registration.userId ? {
+        id: registration.userId._id,
+        username: registration.userId.username,
+        firstName: registration.userId.firstName,
+        lastName: registration.userId.lastName,
+        email: registration.userId.email,
+        userType: registration.userId.userType,
+        profile: registration.userId.profile || {}
+      } : null,
+      // Fallback for registrations without user reference
+      name: registration.name,
+      email: registration.email,
+      studentStaffId: registration.studentStaffId
+    }));
+    
+    res.json({
+      success: true,
+      data: {
+        workshop: {
+          id: workshop._id,
+          name: workshop.name,
+          capacity: totalCapacity,
+          registeredCount,
+          remainingSpots,
+          registrationDeadline: workshop.registrationDeadline,
+          startDateTime: workshop.startDateTime,
+          status: workshop.status
+        },
+        participants
+      }
+    });
+    
+  } catch (error) {
+    console.error('Get workshop participants error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error'
+    });
+  }
+};
+
 export const deleteWorkshop = async (req, res) => {
   try {
     // Only professors can delete their own workshops
@@ -1316,13 +1578,25 @@ export const registerForWorkshop = async (req, res) => {
     }
 
     // Check access control restrictions
-    const userType = req.user ? req.user.userType : null;
-    if (userType && !workshop.canUserRegister(userType)) {
-      const allowedTypes = workshop.accessControl.allowedUserTypes.join(', ');
-      return res.status(403).json({
-        success: false,
-        message: `This workshop is restricted to: ${allowedTypes}`
-      });
+    if (workshop.accessControl?.isRestricted) {
+      const userType = req.user ? req.user.userType : null;
+      
+      // If workshop is restricted and user is not logged in, deny registration
+      if (!userType) {
+        return res.status(403).json({
+          success: false,
+          message: 'This workshop is restricted. You must be logged in to register.'
+        });
+      }
+      
+      // Check if user's type is allowed
+      if (!workshop.canUserRegister(userType)) {
+        const allowedTypes = workshop.accessControl.allowedUserTypes.join(', ');
+        return res.status(403).json({
+          success: false,
+          message: `This workshop is restricted to: ${allowedTypes}`
+        });
+      }
     }
 
     // Check if user is already registered (by email or userId)
@@ -1431,13 +1705,24 @@ export const registerForTrip = async (req, res) => {
       });
     }
 
-    // Check access control if user is authenticated
-    if (req.user) {
-      const userType = req.user.userType;
-      if (!trip.canUserRegister(userType)) {
+    // Check access control restrictions
+    if (trip.accessControl?.isRestricted) {
+      const userType = req.user ? req.user.userType : null;
+      
+      // If trip is restricted and user is not logged in, deny registration
+      if (!userType) {
         return res.status(403).json({
           success: false,
-          message: `Registration is restricted. Your user type (${userType}) is not allowed to register for this trip.`
+          message: 'This trip is restricted. You must be logged in to register.'
+        });
+      }
+      
+      // Check if user's type is allowed
+      if (!trip.canUserRegister(userType)) {
+        const allowedTypes = trip.accessControl.allowedUserTypes.join(', ');
+        return res.status(403).json({
+          success: false,
+          message: `This trip is restricted to: ${allowedTypes}`
         });
       }
     }
@@ -1527,13 +1812,24 @@ export const registerForConference = async (req, res) => {
       });
     }
 
-    // Check access control if user is authenticated
-    if (req.user) {
-      const userType = req.user.userType;
-      if (!conference.canUserRegister(userType)) {
+    // Check access control restrictions
+    if (conference.accessControl?.isRestricted) {
+      const userType = req.user ? req.user.userType : null;
+      
+      // If conference is restricted and user is not logged in, deny registration
+      if (!userType) {
         return res.status(403).json({
           success: false,
-          message: `Registration is restricted. Your user type (${userType}) is not allowed to register for this conference.`
+          message: 'This conference is restricted. You must be logged in to register.'
+        });
+      }
+      
+      // Check if user's type is allowed
+      if (!conference.canUserRegister(userType)) {
+        const allowedTypes = conference.accessControl.allowedUserTypes.join(', ');
+        return res.status(403).json({
+          success: false,
+          message: `This conference is restricted to: ${allowedTypes}`
         });
       }
     }
@@ -1634,13 +1930,24 @@ export const registerForGymSession = async (req, res) => {
       });
     }
 
-    // Check access control if user is authenticated
-    if (req.user) {
-      const userType = req.user.userType;
-      if (!gymSession.canUserRegister(userType)) {
+    // Check access control restrictions
+    if (gymSession.accessControl?.isRestricted) {
+      const userType = req.user ? req.user.userType : null;
+      
+      // If gym session is restricted and user is not logged in, deny registration
+      if (!userType) {
         return res.status(403).json({
           success: false,
-          message: `Registration is restricted. Your user type (${userType}) is not allowed to register for this gym session.`
+          message: 'This gym session is restricted. You must be logged in to register.'
+        });
+      }
+      
+      // Check if user's type is allowed
+      if (!gymSession.canUserRegister(userType)) {
+        const allowedTypes = gymSession.accessControl.allowedUserTypes.join(', ');
+        return res.status(403).json({
+          success: false,
+          message: `This gym session is restricted to: ${allowedTypes}`
         });
       }
     }
@@ -1865,6 +2172,67 @@ export const applyToBazaar = async (req, res) => {
 
   } catch (error) {
     console.error('Apply to bazaar error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error'
+    });
+  }
+};
+
+// Withdraw Bazaar Application (Vendors only)
+export const withdrawBazaarApplication = async (req, res) => {
+  try {
+    // Only vendors can withdraw applications
+    if (req.user.userType !== 'Vendor') {
+      return res.status(403).json({
+        success: false,
+        message: 'Only vendors can withdraw bazaar applications'
+      });
+    }
+
+    const { id } = req.params;
+    const bazaar = await Bazaar.findById(id);
+    
+    if (!bazaar) {
+      return res.status(404).json({
+        success: false,
+        message: 'Bazaar not found'
+      });
+    }
+
+    // Find the vendor's application
+    const applicationIndex = bazaar.vendorApplications.findIndex(
+      app => app.vendor.toString() === req.user.id
+    );
+
+    if (applicationIndex === -1) {
+      return res.status(404).json({
+        success: false,
+        message: 'Application not found'
+      });
+    }
+
+    const application = bazaar.vendorApplications[applicationIndex];
+
+    // Check if payment has been made
+    if (application.paymentStatus === 'paid') {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot withdraw application after payment has been made'
+      });
+    }
+
+    // Remove the application
+    bazaar.vendorApplications.splice(applicationIndex, 1);
+    await bazaar.save();
+
+    res.json({
+      success: true,
+      message: 'Application withdrawn successfully'
+    });
+
+  } catch (error) {
+    console.error('Withdraw bazaar application error:', error);
     res.status(500).json({
       success: false,
       message: 'Internal server error'
@@ -2466,6 +2834,262 @@ export const uploadBoothAttendeeIds = async (req, res) => {
     res.json({ success: true, message: 'Attendees uploaded', data: { attendees: application.attendees } });
   } catch (error) {
     console.error('Upload booth attendee IDs error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// Access Control Controller Functions
+export const updateWorkshopAccessControl = async (req, res) => {
+  try {
+    const { workshopId } = req.params;
+    const { isRestricted, allowedUserTypes } = req.body;
+
+    // Validate input
+    if (typeof isRestricted !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'isRestricted must be a boolean' });
+    }
+
+    if (!Array.isArray(allowedUserTypes)) {
+      return res.status(400).json({ success: false, message: 'allowedUserTypes must be an array' });
+    }
+
+    const validUserTypes = ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor'];
+    const invalidUserTypes = allowedUserTypes.filter(type => !validUserTypes.includes(type));
+    
+    if (invalidUserTypes.length > 0) {
+      return res.status(400).json({ 
+        success: false, 
+        message: `Invalid user types: ${invalidUserTypes.join(', ')}` 
+      });
+    }
+
+    // Find and update workshop
+    const workshop = await Workshop.findByIdAndUpdate(
+      workshopId,
+      {
+        accessControl: {
+          isRestricted,
+          allowedUserTypes
+        }
+      },
+      { new: true, runValidators: true }
+    );
+
+    if (!workshop) {
+      return res.status(404).json({ success: false, message: 'Workshop not found' });
+    }
+
+    res.json({ 
+      success: true, 
+      message: 'Workshop access control updated successfully',
+      data: workshop.accessControl
+    });
+  } catch (error) {
+    console.error('Update workshop access control error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+export const updateTripAccessControl = async (req, res) => {
+  try {
+    const { tripId } = req.params;
+    const { isRestricted, allowedUserTypes } = req.body;
+
+    // Validate input
+    if (typeof isRestricted !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'isRestricted must be a boolean' });
+    }
+
+    if (!Array.isArray(allowedUserTypes)) {
+      return res.status(400).json({ success: false, message: 'allowedUserTypes must be an array' });
+    }
+
+    const validUserTypes = ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor'];
+    const invalidUserTypes = allowedUserTypes.filter(type => !validUserTypes.includes(type));
+    
+    if (invalidUserTypes.length > 0) {
+      return res.status(400).json({ 
+        success: false, 
+        message: `Invalid user types: ${invalidUserTypes.join(', ')}` 
+      });
+    }
+
+    // Find and update trip
+    const trip = await Trip.findByIdAndUpdate(
+      tripId,
+      {
+        accessControl: {
+          isRestricted,
+          allowedUserTypes
+        }
+      },
+      { new: true, runValidators: true }
+    );
+
+    if (!trip) {
+      return res.status(404).json({ success: false, message: 'Trip not found' });
+    }
+
+    res.json({ 
+      success: true, 
+      message: 'Trip access control updated successfully',
+      data: trip.accessControl
+    });
+  } catch (error) {
+    console.error('Update trip access control error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+export const updateBazaarAccessControl = async (req, res) => {
+  try {
+    const { bazaarId } = req.params;
+    const { isRestricted, allowedUserTypes } = req.body;
+
+    // Validate input
+    if (typeof isRestricted !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'isRestricted must be a boolean' });
+    }
+
+    if (!Array.isArray(allowedUserTypes)) {
+      return res.status(400).json({ success: false, message: 'allowedUserTypes must be an array' });
+    }
+
+    const validUserTypes = ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor'];
+    const invalidUserTypes = allowedUserTypes.filter(type => !validUserTypes.includes(type));
+    
+    if (invalidUserTypes.length > 0) {
+      return res.status(400).json({ 
+        success: false, 
+        message: `Invalid user types: ${invalidUserTypes.join(', ')}` 
+      });
+    }
+
+    // Find and update bazaar
+    const bazaar = await Bazaar.findByIdAndUpdate(
+      bazaarId,
+      {
+        accessControl: {
+          isRestricted,
+          allowedUserTypes
+        }
+      },
+      { new: true, runValidators: true }
+    );
+
+    if (!bazaar) {
+      return res.status(404).json({ success: false, message: 'Bazaar not found' });
+    }
+
+    res.json({ 
+      success: true, 
+      message: 'Bazaar access control updated successfully',
+      data: bazaar.accessControl
+    });
+  } catch (error) {
+    console.error('Update bazaar access control error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+export const updateConferenceAccessControl = async (req, res) => {
+  try {
+    const { conferenceId } = req.params;
+    const { isRestricted, allowedUserTypes } = req.body;
+
+    // Validate input
+    if (typeof isRestricted !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'isRestricted must be a boolean' });
+    }
+
+    if (!Array.isArray(allowedUserTypes)) {
+      return res.status(400).json({ success: false, message: 'allowedUserTypes must be an array' });
+    }
+
+    const validUserTypes = ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor'];
+    const invalidUserTypes = allowedUserTypes.filter(type => !validUserTypes.includes(type));
+    
+    if (invalidUserTypes.length > 0) {
+      return res.status(400).json({ 
+        success: false, 
+        message: `Invalid user types: ${invalidUserTypes.join(', ')}` 
+      });
+    }
+
+    // Find and update conference
+    const conference = await Conference.findByIdAndUpdate(
+      conferenceId,
+      {
+        accessControl: {
+          isRestricted,
+          allowedUserTypes
+        }
+      },
+      { new: true, runValidators: true }
+    );
+
+    if (!conference) {
+      return res.status(404).json({ success: false, message: 'Conference not found' });
+    }
+
+    res.json({ 
+      success: true, 
+      message: 'Conference access control updated successfully',
+      data: conference.accessControl
+    });
+  } catch (error) {
+    console.error('Update conference access control error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+export const updateGymSessionAccessControl = async (req, res) => {
+  try {
+    const { gymSessionId } = req.params;
+    const { isRestricted, allowedUserTypes } = req.body;
+
+    // Validate input
+    if (typeof isRestricted !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'isRestricted must be a boolean' });
+    }
+
+    if (!Array.isArray(allowedUserTypes)) {
+      return res.status(400).json({ success: false, message: 'allowedUserTypes must be an array' });
+    }
+
+    const validUserTypes = ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor'];
+    const invalidUserTypes = allowedUserTypes.filter(type => !validUserTypes.includes(type));
+    
+    if (invalidUserTypes.length > 0) {
+      return res.status(400).json({ 
+        success: false, 
+        message: `Invalid user types: ${invalidUserTypes.join(', ')}` 
+      });
+    }
+
+    // Find and update gym session
+    const gymSession = await GymSession.findByIdAndUpdate(
+      gymSessionId,
+      {
+        accessControl: {
+          isRestricted,
+          allowedUserTypes
+        }
+      },
+      { new: true, runValidators: true }
+    );
+
+    if (!gymSession) {
+      return res.status(404).json({ success: false, message: 'Gym session not found' });
+    }
+
+    res.json({ 
+      success: true, 
+      message: 'Gym session access control updated successfully',
+      data: gymSession.accessControl
+    });
+  } catch (error) {
+    console.error('Update gym session access control error:', error);
     res.status(500).json({ success: false, message: 'Internal server error' });
   }
 };

@@ -80,6 +80,11 @@ const bazaarSchema = new mongoose.Schema({
     },
     reviewedAt: {
       type: Date
+    },
+    paymentStatus: {
+      type: String,
+      enum: ['pending', 'paid'],
+      default: 'pending'
     }
   }],
   createdBy: {

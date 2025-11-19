@@ -367,6 +367,7 @@ const AccessControl = () => {
                           }}
                           disabled={updating}
                         />
+                        <span className="checkmark"></span>
                         {userType}
                       </label>
                     ))}
@@ -443,6 +444,7 @@ const AccessControl = () => {
                           }}
                           disabled={updating}
                         />
+                        <span className="checkmark"></span>
                         {userType}
                       </label>
                     ))}
@@ -545,6 +547,7 @@ const AccessControl = () => {
                           }}
                           disabled={updating}
                         />
+                        <span className="checkmark"></span>
                         {userType}
                       </label>
                     ))}
@@ -644,6 +647,7 @@ const AccessControl = () => {
                           }}
                           disabled={updating}
                         />
+                        <span className="checkmark"></span>
                         {userType}
                       </label>
                     ))}
@@ -743,6 +747,7 @@ const AccessControl = () => {
                           }}
                           disabled={updating}
                         />
+                        <span className="checkmark"></span>
                         {userType}
                       </label>
                     ))}

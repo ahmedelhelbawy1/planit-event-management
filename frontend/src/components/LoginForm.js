@@ -56,10 +56,19 @@ const LoginForm = ({ onLoginSuccess }) => {
 
     try {
       const response = await authAPI.login(formData);
+      console.log('Login response:', response.data);
+      console.log('Login response.data:', response.data);
+      console.log('Login response.data.token:', response.data?.token);
       
       // Store token and user data in localStorage
-      localStorage.setItem('token', response.data.token);
-      localStorage.setItem('user', JSON.stringify(response.data.user));
+      if (response.data && response.data.token) {
+        localStorage.setItem('token', response.data.token);
+        localStorage.setItem('user', JSON.stringify(response.data.user));
+        console.log('Token stored:', response.data.token);
+        console.log('User stored:', response.data.user);
+      } else {
+        console.error('No token found in response:', response.data);
+      }
       
       setMessage({ 
         type: 'success', 

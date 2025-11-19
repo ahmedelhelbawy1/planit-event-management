@@ -23,38 +23,56 @@
 
 .dashboard-tabs {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  gap: 8px;
   margin-bottom: 30px;
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
-  padding: 8px;
-  backdrop-filter: blur(10px);
   max-width: 800px;
   margin-left: auto;
   margin-right: auto;
 }
 
+.tab-row {
+  display: flex;
+  gap: 8px;
+}
+
+.tab-row:first-child {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+}
+
+.tab-row:last-child {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+}
+
 .tab-button {
-  flex: 1;
   padding: 12px 20px;
-  background: none;
-  border: none;
-  color: white;
+  background: white;
+  border: 2px solid #e0e0e0;
+  color: #333;
   font-size: 16px;
   font-weight: 500;
   cursor: pointer;
   border-radius: 8px;
   transition: all 0.3s ease;
-  margin: 0 4px;
+  margin: 0;
+  text-align: center;
 }
 
 .tab-button:hover {
-  background: rgba(255, 255, 255, 0.1);
+  border-color: #667eea;
+  color: #667eea;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
 
 .tab-button.active {
-  background: white;
-  color: #667eea;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border-color: #667eea;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
   font-weight: 600;
 }
 
@@ -189,6 +207,14 @@
   .dashboard-tabs {
     flex-direction: column;
     gap: 8px;
+  }
+  
+  .tab-row:first-child {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  
+  .tab-row:last-child {
+    grid-template-columns: repeat(2, 1fr);
   }
   
   .tab-button {

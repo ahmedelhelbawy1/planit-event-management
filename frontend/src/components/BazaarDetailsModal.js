@@ -1,7 +1,14 @@
 import React, { useState } from 'react';
 import './BazaarDetailsModal.css';
+import RatingSection from './ratings/RatingSection';
 
 const BazaarDetailsModal = ({ bazaar, isOpen, onClose }) => {
+  const [generating, setGenerating] = useState(false);
+  const [qrUrl, setQrUrl] = useState(null);
+  const [qrError, setQrError] = useState('');
+  const [maxUses, setMaxUses] = useState(1);
+  const [expiresAt, setExpiresAt] = useState('');
+
   if (!isOpen || !bazaar) return null;
 
   const formatDateTime = (dateString) => {
@@ -33,11 +40,6 @@ const BazaarDetailsModal = ({ bazaar, isOpen, onClose }) => {
 
   const status = getEventStatus();
   const hasVendors = bazaar.vendorApplications && bazaar.vendorApplications.length > 0;
-  const [generating, setGenerating] = useState(false);
-  const [qrUrl, setQrUrl] = useState(null);
-  const [qrError, setQrError] = useState('');
-  const [maxUses, setMaxUses] = useState(1);
-  const [expiresAt, setExpiresAt] = useState('');
 
   const generateQr = async () => {
     setQrError('');
@@ -156,6 +158,9 @@ const BazaarDetailsModal = ({ bazaar, isOpen, onClose }) => {
               </div>
             )}
           </div>
+
+          {/* Ratings and Reviews Section */}
+          <RatingSection eventType="Bazaar" eventId={bazaar._id} />
         </div>
 
         <div className="modal-footer">

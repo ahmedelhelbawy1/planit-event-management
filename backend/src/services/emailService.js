@@ -86,6 +86,48 @@ The Planit Team`,
   }
 };
 
+export const sendCertificateEmail = async ({ recipientName, recipientEmail, workshopName, workshopDate, attachmentPath }) => {
+  try {
+    const transporter = createTransporter();
+
+    const formattedDate = workshopDate ? new Date(workshopDate).toDateString() : '';
+
+    const mailOptions = {
+      from: `"Planit Workshops" <${process.env.EMAIL_USER || 'planit@no-reply.com'}>`,
+      to: recipientEmail,
+      subject: `Your Certificate of Attendance - ${workshopName}`,
+      text: `Hello ${recipientName},\n\nThank you for attending "${workshopName}"${formattedDate ? ` on ${formattedDate}` : ''}.\nPlease find your certificate of attendance attached to this email.\n\nBest regards,\nPlanit Team`,
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+          <div style="background: #0f62fe; padding: 24px; text-align: center; color: #fff; border-radius: 12px 12px 0 0;">
+            <h2 style="margin: 0;">Certificate of Attendance</h2>
+          </div>
+          <div style="padding: 24px; background: #f7f9fc; border: 1px solid #e0e6f0; border-top: none;">
+            <p style="color: #1f2a37;">Hello <strong>${recipientName}</strong>,</p>
+            <p style="color: #1f2a37;">Thank you for attending <strong>${workshopName}</strong>${formattedDate ? ` on ${formattedDate}` : ''}. Please find your certificate of attendance attached.</p>
+            <p style="color: #1f2a37;">Keep up the great learning!</p>
+            <p style="color: #1f2a37; margin-top: 32px;">Regards,<br/>Planit Team</p>
+          </div>
+        </div>
+      `,
+      attachments: [
+        {
+          filename: `Certificate-${workshopName.replace(/[^a-z0-9]/gi, '_')}.pdf`,
+          path: attachmentPath
+        }
+      ]
+    };
+
+    const result = await transporter.sendMail(mailOptions);
+    console.log('Certificate email sent:', result.messageId);
+    return { success: true, messageId: result.messageId };
+  } catch (error) {
+    console.error('Error sending certificate email:', error);
+    return { success: false, error: error.message };
+  }
+};
+
 export default {
-  sendVerificationEmail
+  sendVerificationEmail,
+  sendCertificateEmail
 };

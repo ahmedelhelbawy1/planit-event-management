@@ -126,6 +126,21 @@ const VendorDashboard = ({ user }) => {
     }
   };
 
+  const handleWithdrawApplication = async (bazaarId) => {
+    if (!window.confirm('Are you sure you want to withdraw this application? This action cannot be undone.')) {
+      return;
+    }
+
+    try {
+      const token = localStorage.getItem('token');
+      await eventAPI.withdrawBazaarApplication(bazaarId, token);
+      showMessage('success', 'Application withdrawn successfully!');
+      await loadData();
+    } catch (error) {
+      showMessage('error', error.message || 'Failed to withdraw application');
+    }
+  };
+
   const getApplicationStatus = (app) => {
     const statusColors = {
       pending: '#ffc107',
@@ -201,9 +216,32 @@ const VendorDashboard = ({ user }) => {
               <div key={app._id} className="application-card">
                 <div className="application-header">
                   <h3>{app.name}</h3>
-                  <span className="status-badge" style={{ backgroundColor: status.color }}>
-                    {status.text}
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span className="status-badge" style={{ backgroundColor: status.color }}>
+                      {status.text}
+                    </span>
+                    {app.application.status === 'pending' && app.application.paymentStatus !== 'paid' && (
+                      <button
+                        className="cancel-button"
+                        onClick={() => handleWithdrawApplication(app._id)}
+                        style={{
+                          backgroundColor: '#dc3545',
+                          color: 'white',
+                          border: 'none',
+                          padding: '4px 8px',
+                          borderRadius: '4px',
+                          fontSize: '12px',
+                          cursor: 'pointer',
+                          transition: 'background-color 0.2s ease'
+                        }}
+                        onMouseOver={(e) => e.target.style.backgroundColor = '#c82333'}
+                        onMouseOut={(e) => e.target.style.backgroundColor = '#dc3545'}
+                        title="Withdraw application"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="application-details">
                   <p><strong>Location:</strong> {app.location}</p>
