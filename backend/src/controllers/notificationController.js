@@ -48,3 +48,21 @@ export const markAsRead = async (req, res) => {
     res.status(500).json({ success: false, message: 'Internal server error' });
   }
 };
+
+// Send a notification to specified recipients
+export const sendNotification = async (title, message, recipientRole, recipientUser = null) => {
+  try {
+    const notification = new Notification({
+      title,
+      message,
+      recipientRole,
+      recipientUser
+    });
+    
+    await notification.save();
+    return notification;
+  } catch (error) {
+    console.error('Send notification error:', error);
+    throw error;
+  }
+};

@@ -31,6 +31,16 @@ const bazaarSchema = new mongoose.Schema({
     type: Date,
     required: true
   },
+  accessControl: {
+    isRestricted: {
+      type: Boolean,
+      default: false
+    },
+    allowedUserTypes: [{
+      type: String,
+      enum: ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor']
+    }]
+  },
   vendorApplications: [{
     vendor: {
       type: mongoose.Schema.Types.ObjectId,
@@ -70,6 +80,11 @@ const bazaarSchema = new mongoose.Schema({
     },
     reviewedAt: {
       type: Date
+    },
+    paymentStatus: {
+      type: String,
+      enum: ['pending', 'paid'],
+      default: 'pending'
     }
   }],
   createdBy: {
@@ -115,6 +130,17 @@ bazaarSchema.methods.isOngoing = function() {
 // Method to check if event has ended
 bazaarSchema.methods.hasEnded = function() {
   return new Date() > this.endDateTime;
+};
+
+// Method to check if a user can register for this bazaar
+bazaarSchema.methods.canUserRegister = function(userType) {
+  // If access is not restricted, all users can register
+  if (!this.accessControl.isRestricted) {
+    return true;
+  }
+  
+  // If restricted, check if user type is in allowed list
+  return this.accessControl.allowedUserTypes.includes(userType);
 };
 
 export default mongoose.model('Bazaar', bazaarSchema);

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { eventAPI } from '../services/api';
 import './BoothDetailsModal.css';
+import RatingSection from './ratings/RatingSection';
 
 // Booth locations
 const BOOTH_LOCATIONS = {
@@ -19,20 +20,22 @@ const BOOTH_LOCATIONS = {
 };
 
 const BoothDetailsModal = ({ booth, isOpen, onClose }) => {
+  const [editMode, setEditMode] = useState(false);
+  const [localAttendees, setLocalAttendees] = useState([]);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+
+  useEffect(() => {
+    if (booth && booth.attendees) {
+      setLocalAttendees(booth.attendees.map(a => ({ name: a.name, email: a.email, file: null, idUrl: a.idUrl })));
+    }
+  }, [booth]);
+
   if (!isOpen || !booth) return null;
 
   const rawUser = localStorage.getItem('user');
   const currentUser = rawUser ? JSON.parse(rawUser) : null;
   const isVendorOwner = currentUser && booth.vendor && (currentUser.id === booth.vendor._id || currentUser.id === booth.vendor);
-
-  const [editMode, setEditMode] = useState(false);
-  const [localAttendees, setLocalAttendees] = useState(booth.attendees ? booth.attendees.map(a => ({ name: a.name, email: a.email, file: null, idUrl: a.idUrl })) : []);
-  const [isUploading, setIsUploading] = useState(false);
-  const [uploadError, setUploadError] = useState('');
-
-  useEffect(() => {
-    setLocalAttendees(booth.attendees ? booth.attendees.map(a => ({ name: a.name, email: a.email, file: null, idUrl: a.idUrl })) : []);
-  }, [booth]);
 
   const formatDate = (dateString) => {
     return new Date(dateString).toLocaleDateString('en-US', {
@@ -216,11 +219,14 @@ const BoothDetailsModal = ({ booth, isOpen, onClose }) => {
           </div>
         </div>
 
-        <div className="modal-footer">
-          <button className="close-btn" onClick={onClose}>
-            Close
-          </button>
-        </div>
+        {/* Ratings and Reviews Section */}
+        <RatingSection eventType="Booth" eventId={booth._id} />
+      </div>
+
+      <div className="modal-footer">
+        <button className="close-btn" onClick={onClose}>
+          Close
+        </button>
       </div>
     </div>
   );

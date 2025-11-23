@@ -38,8 +38,18 @@ const conferenceSchema = new mongoose.Schema({
       validator: function(v) {
         return /^https?:\/\/.+/.test(v);
       },
-      message: 'Conference website link must be a valid URL starting with http:// or https://'
+      message: 'Please enter a valid URL starting with http:// or https://'
     }
+  },
+  accessControl: {
+    isRestricted: {
+      type: Boolean,
+      default: false
+    },
+    allowedUserTypes: [{
+      type: String,
+      enum: ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor']
+    }]
   },
   requiredBudget: {
     type: Number,
@@ -48,8 +58,8 @@ const conferenceSchema = new mongoose.Schema({
   },
   fundingSource: {
     type: String,
-    required: true,
-    enum: ['external', 'GUC']
+    enum: ['external', 'GUC'],
+    required: true
   },
   extraRequiredResources: {
     type: String,
@@ -61,7 +71,37 @@ const conferenceSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
     required: true
-  }
+  },
+  registrationDeadline: {
+    type: Date,
+    required: true
+  },
+  registrations: [{
+    name: {
+      type: String,
+      required: true,
+      trim: true
+    },
+    email: {
+      type: String,
+      required: true,
+      trim: true,
+      lowercase: true
+    },
+    studentStaffId: {
+      type: String,
+      required: true,
+      trim: true
+    },
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User'
+    },
+    registeredAt: {
+      type: Date,
+      default: Date.now
+    }
+  }]
 }, { timestamps: true });
 
 // Add validation to ensure end date is after start date
@@ -72,6 +112,17 @@ conferenceSchema.pre('save', function(next) {
   }
   next();
 });
+
+// Method to check if a user can register for this conference
+conferenceSchema.methods.canUserRegister = function(userType) {
+  // If access is not restricted, all users can register
+  if (!this.accessControl.isRestricted) {
+    return true;
+  }
+  
+  // If restricted, check if user type is in allowed list
+  return this.accessControl.allowedUserTypes.includes(userType);
+};
 
 const Conference = mongoose.model('Conference', conferenceSchema);
 

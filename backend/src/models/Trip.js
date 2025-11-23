@@ -41,6 +41,16 @@ const tripSchema = new mongoose.Schema({
     type: Date,
     required: true
   },
+  accessControl: {
+    isRestricted: {
+      type: Boolean,
+      default: false
+    },
+    allowedUserTypes: [{
+      type: String,
+      enum: ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor']
+    }]
+  },
   registrations: [{
     name: {
       type: String,
@@ -110,6 +120,17 @@ tripSchema.methods.isOngoing = function() {
 // Method to check if trip has ended
 tripSchema.methods.hasEnded = function() {
   return new Date() > this.endDateTime;
+};
+
+// Method to check if a user can register for this trip
+tripSchema.methods.canUserRegister = function(userType) {
+  // If access is not restricted, all users can register
+  if (!this.accessControl.isRestricted) {
+    return true;
+  }
+  
+  // If restricted, check if user type is in allowed list
+  return this.accessControl.allowedUserTypes.includes(userType);
 };
 
 export default mongoose.model('Trip', tripSchema);

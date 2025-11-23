@@ -68,6 +68,26 @@ const workshopSchema = new mongoose.Schema({
     type: Date,
     required: true
   },
+  accessControl: {
+    isRestricted: {
+      type: Boolean,
+      default: false
+    },
+    allowedUserTypes: [{
+      type: String,
+      enum: ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor']
+    }]
+  },
+  averageRating: {
+    type: Number,
+    default: 0,
+    min: 0,
+    max: 5
+  },
+  ratingCount: {
+    type: Number,
+    default: 0
+  },
   registrations: [{
     name: {
       type: String,
@@ -92,6 +112,17 @@ const workshopSchema = new mongoose.Schema({
     registeredAt: {
       type: Date,
       default: Date.now
+    },
+    certificateSent: {
+      type: Boolean,
+      default: false
+    },
+    certificateSentAt: {
+      type: Date
+    },
+    certificateFilePath: {
+      type: String,
+      trim: true
     }
   }],
   createdBy: {
@@ -156,6 +187,17 @@ workshopSchema.methods.isOngoing = function() {
 // Method to check if workshop has ended
 workshopSchema.methods.hasEnded = function() {
   return new Date() > this.endDateTime;
+};
+
+// Method to check if a user can register for this workshop
+workshopSchema.methods.canUserRegister = function(userType) {
+  // If access is not restricted, all users can register
+  if (!this.accessControl.isRestricted) {
+    return true;
+  }
+  
+  // If restricted, check if user type is in allowed list
+  return this.accessControl.allowedUserTypes.includes(userType);
 };
 
 export default mongoose.model('Workshop', workshopSchema);

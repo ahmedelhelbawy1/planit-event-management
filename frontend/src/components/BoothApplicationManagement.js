@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { eventAPI } from '../services/api';
 import './BoothApplicationManagement.css';
 
@@ -29,6 +30,13 @@ const BoothApplicationManagement = () => {
   const [rejectionReason, setRejectionReason] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
+  const [overlappingAlerts, setOverlappingAlerts] = useState([]);
+  const [showVotingModal, setShowVotingModal] = useState(false);
+  const [votingConflict, setVotingConflict] = useState(null);
+  const [selectedVendor, setSelectedVendor] = useState('');
+  const [pollTitle, setPollTitle] = useState('');
+  const [pollDescription, setPollDescription] = useState('');
+  const [pollEndsAt, setPollEndsAt] = useState('');
 
   useEffect(() => {
     loadApplications();
@@ -36,6 +44,7 @@ const BoothApplicationManagement = () => {
 
   useEffect(() => {
     filterApplications();
+    detectOverlappingRequests();
   }, [applications, statusFilter]);
 
   const loadApplications = async () => {
@@ -50,6 +59,47 @@ const BoothApplicationManagement = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const detectOverlappingRequests = () => {
+    const pendingApplications = applications.filter(app => app.status === 'pending');
+    const conflicts = [];
+    
+    for (let i = 0; i < pendingApplications.length; i++) {
+      for (let j = i + 1; j < pendingApplications.length; j++) {
+        const app1 = pendingApplications[i];
+        const app2 = pendingApplications[j];
+        
+        // Check if different vendors
+        if (app1.vendor?._id !== app2.vendor?._id) {
+          // Check for overlapping dates
+          const app1Start = new Date(app1.startDate);
+          const app1End = new Date(app1.endDate);
+          const app2Start = new Date(app2.startDate);
+          const app2End = new Date(app2.endDate);
+          
+          // Check if date ranges overlap
+          const datesOverlap = (
+            app1Start <= app2End && app2Start <= app1End
+          );
+          
+          if (datesOverlap) {
+            conflicts.push({
+              vendor1: app1.vendor?.companyName || 'Unknown Vendor',
+              vendor2: app2.vendor?.companyName || 'Unknown Vendor',
+              vendor1Id: app1._id,
+              vendor2Id: app2._id,
+              overlappingPeriod: {
+                start: app1Start > app2Start ? app1Start : app2Start,
+                end: app1End < app2End ? app1End : app2End
+              }
+            });
+          }
+        }
+      }
+    }
+    
+    setOverlappingAlerts(conflicts);
   };
 
   const filterApplications = () => {
@@ -364,6 +414,37 @@ const BoothApplicationManagement = () => {
         </div>
       )}
 
+      {/* Overlapping Requests Alert */}
+      {overlappingAlerts.length > 0 && (
+        <div className="overlapping-alerts">
+          <div className="alert-header">
+            <span className="alert-icon">⚠️</span>
+            <h3>Conflicting Booth Requests Detected</h3>
+            <span className="alert-count">{overlappingAlerts.length} conflict{overlappingAlerts.length > 1 ? 's' : ''}</span>
+          </div>
+          <div className="alerts-list">
+            {overlappingAlerts.map((conflict, index) => (
+              <div key={index} className="conflict-item">
+                <div className="conflict-vendors">
+                  <span className="vendor-name">{conflict.vendor1}</span>
+                  <span className="vs-text">vs</span>
+                  <span className="vendor-name">{conflict.vendor2}</span>
+                </div>
+                <div className="conflict-period">
+                  Overlapping: {formatDate(conflict.overlappingPeriod.start)} - {formatDate(conflict.overlappingPeriod.end)}
+                </div>
+                <button 
+                  className="create-poll-btn"
+                  onClick={() => window.location.href = '/vendor-polls/manage'}
+                >
+                  Create Poll
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Status Filters */}
       <div className="filters">
         <button
@@ -390,6 +471,9 @@ const BoothApplicationManagement = () => {
         >
           Rejected ({getStatusCount('rejected')})
         </button>
+        <Link to="/vendor-polls/manage" className="filter-btn vendor-polls-btn">
+          Vendor Polls
+        </Link>
       </div>
 
       {/* Applications List */}

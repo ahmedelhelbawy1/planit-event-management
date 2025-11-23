@@ -8,6 +8,8 @@ import eventRoutes from './routes/eventRoutes.js';
 import courtRoutes from './routes/courtRoutes.js';
 import loyaltyRoutes from './routes/loyaltyRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
+import vendorPollRoutes from './routes/vendorPollRoutes.js';
+import ratingRoutes from './routes/ratingRoutes.js';
 import http from 'http';
 import { Server } from 'socket.io';
 import { setIO } from './utils/socket.js';
@@ -25,6 +27,12 @@ app.use(cors());
 app.use(morgan('dev'));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// Debug middleware to log all requests
+app.use((req, res, next) => {
+  console.log(`${req.method} ${req.path} - ${new Date().toISOString()}`);
+  next();
+});
 // Serve uploaded files
 app.use('/uploads', express.static('uploads'));
 
@@ -70,6 +78,8 @@ app.use('/api/events', eventRoutes);
 app.use('/api/courts', courtRoutes);
 app.use('/api/loyalty', loyaltyRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/vendor-polls', vendorPollRoutes);
+app.use('/api/ratings', ratingRoutes);
 
 // Not found handler
 app.use((req, res) => {
