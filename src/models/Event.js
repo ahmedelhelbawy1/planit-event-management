@@ -1,6 +1,19 @@
 import mongoose from 'mongoose';
 
 const eventSchema = new mongoose.Schema({
+    
+    name: String,
+    description: String,
+    startDate: Date,
+    endDate: Date,
+    capacity: Number,
+    image: String,
+    attachments: [String],
+  
+    isArchived: {
+    type: Boolean,
+    default: false
+  }
   title: {
     type: String,
     required: true,

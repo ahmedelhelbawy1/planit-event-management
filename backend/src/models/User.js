@@ -1,3 +1,4 @@
+// backend/src/models/User.js
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
@@ -32,7 +33,7 @@ const userSchema = new mongoose.Schema({
     enum: ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor', 'Admin', 'EventsOffice', 'Pending']
   },
   
-  // Common fields for GUC users (Student, Staff, TeacherAssistant, Professor, Pending)
+  // Common fields for GUC users
   firstName: {
     type: String,
     required: function() {
@@ -55,7 +56,7 @@ const userSchema = new mongoose.Schema({
     trim: true
   },
   
-  // Field for vendors
+  // Vendor-specific fields
   companyName: {
     type: String,
     required: function() {
@@ -68,7 +69,6 @@ const userSchema = new mongoose.Schema({
   isActive: {
     type: Boolean,
     default: function() {
-      // Vendors are active by default, GUC users need admin approval
       return this.userType === 'Vendor';
     }
   },
@@ -79,7 +79,6 @@ const userSchema = new mongoose.Schema({
   isApprovedByAdmin: {
     type: Boolean,
     default: function() {
-      // Vendors are auto-approved, GUC users need admin approval
       return this.userType === 'Vendor';
     }
   },
@@ -91,7 +90,6 @@ const userSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
-  // Vendor verification files
   taxCardUrl: {
     type: String,
     default: null
@@ -104,7 +102,8 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
-  // Favorites: allow users to save events they like
+  
+  // Favorites
   favorites: [
     {
       eventType: {
@@ -137,17 +136,14 @@ const userSchema = new mongoose.Schema({
   }
 });
 
-// Index for better query performance
+// Indexes
 userSchema.index({ userType: 1 });
 userSchema.index({ gucId: 1 });
 
-// Pre-save middleware to hash password
+// Pre-save middleware: hash password
 userSchema.pre('save', async function(next) {
-  // Only hash the password if it has been modified (or is new)
   if (!this.isModified('password')) return next();
-  
   try {
-    // Hash password with cost of 12
     const salt = await bcrypt.genSalt(12);
     this.password = await bcrypt.hash(this.password, salt);
     next();
@@ -156,18 +152,17 @@ userSchema.pre('save', async function(next) {
   }
 });
 
-// Pre-save middleware to update updatedAt
+// Pre-save middleware: update updatedAt
 userSchema.pre('save', function(next) {
   this.updatedAt = Date.now();
   next();
 });
 
-// Instance method to check password
+// Instance methods
 userSchema.methods.comparePassword = async function(candidatePassword) {
   return bcrypt.compare(candidatePassword, this.password);
 };
 
-// Instance method to get public profile (without sensitive data)
 userSchema.methods.getPublicProfile = function() {
   const userObject = this.toObject();
   delete userObject.password;
@@ -175,52 +170,44 @@ userSchema.methods.getPublicProfile = function() {
   return userObject;
 };
 
-// Instance method to generate email verification token
 userSchema.methods.generateEmailVerificationToken = function() {
   const token = crypto.randomBytes(32).toString('hex');
   this.emailVerificationToken = token;
-  this.emailVerificationExpires = Date.now() + 24 * 60 * 60 * 1000; // 24 hours
+  this.emailVerificationExpires = Date.now() + 24 * 60 * 60 * 1000; // 24h
   return token;
 };
 
-// Instance method to check if user can login
 userSchema.methods.canLogin = function() {
   return this.isActive && this.isApprovedByAdmin && this.isVerified;
 };
 
-// Instance method to get login status message
 userSchema.methods.getLoginStatusMessage = function() {
-  if (!this.isActive) {
-    return 'Account is inactive. Please contact support.';
-  }
-  if (!this.isApprovedByAdmin) {
-    return 'Account is pending admin approval.';
-  }
-  if (!this.isVerified) {
-    return 'Please verify your email address to login.';
-  }
+  if (!this.isActive) return 'Account is inactive. Please contact support.';
+  if (!this.isApprovedByAdmin) return 'Account is pending admin approval.';
+  if (!this.isVerified) return 'Please verify your email address to login.';
   return 'Account is ready for login.';
 };
 
-// Static method to validate GUC email
+// ✅ New helper to display name for emails or notifications
+userSchema.methods.getDisplayName = function() {
+  return this.userType === 'Vendor' ? this.companyName : `${this.firstName} ${this.lastName}`;
+};
+
+// Static methods
 userSchema.statics.isValidGUCEmail = function(email) {
   return email.endsWith('@guc.edu.eg') || email.endsWith('@student.guc.edu.eg');
 };
 
-// Static method to validate vendor email (not GUC email)
 userSchema.statics.isValidVendorEmail = function(email) {
   return !email.endsWith('@guc.edu.eg') && !email.endsWith('@student.guc.edu.eg');
 };
 
-// Virtual for full name
+// Virtuals
 userSchema.virtual('fullName').get(function() {
-  if (this.firstName && this.lastName) {
-    return `${this.firstName} ${this.lastName}`;
-  }
+  if (this.firstName && this.lastName) return `${this.firstName} ${this.lastName}`;
   return null;
 });
 
-// Ensure virtual fields are serialized
 userSchema.set('toJSON', { virtuals: true });
 
 const User = mongoose.model('User', userSchema);
