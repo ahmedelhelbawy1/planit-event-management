@@ -295,39 +295,3 @@
 }
 
 
-/* Manage attendees edit styles */
-.attendees-edit {
-  margin-top: 12px;
-}
-
-.attendee-edit-row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 8px;
-}
-
-.attendee-edit-row input[type="text"],
-.attendee-edit-row input[type="email"] {
-  padding: 8px 10px;
-  border-radius: 6px;
-  border: 1px solid #e0e0e0;
-  width: 220px;
-}
-
-.attendee-edit-row input[type="file"] {
-  border: none;
-}
-
-.view-id-link {
-  margin-left: 8px;
-  color: #007bff;
-  font-size: 13px;
-  text-decoration: underline;
-}
-
-.view-id-link:hover {
-  color: #0056b3;
-}
-
-

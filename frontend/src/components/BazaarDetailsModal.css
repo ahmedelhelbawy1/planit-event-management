@@ -272,48 +272,6 @@
   box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
 }
 
-.qr-preview {
-  padding: 12px 16px 20px 16px;
-  border-top: 1px solid #f3f4fb;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.qr-preview h4 { margin: 0 0 8px 0; }
-
-.qr-preview.card {
-  width: 100%;
-  max-width: 420px;
-  background: white;
-  border: 1px solid #e9ecef;
-  border-radius: 8px;
-  box-shadow: 0 6px 18px rgba(100,100,120,0.06);
-}
-
-.qr-preview .qr-image {
-  width: 260px;
-  height: 260px;
-  object-fit: contain;
-  background: white;
-  padding: 12px;
-  border-radius: 8px;
-  margin: 12px 0;
-}
-
-.qr-preview .qr-actions {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-  margin-top: 8px;
-}
-
-/* Small form control adjustments to match app */
-.bazaar-details-modal input[type="number"],
-.bazaar-details-modal input[type="datetime-local"] {
-  font-size: 14px;
-}
-
 /* Responsive Design */
 @media (max-width: 768px) {
   .bazaar-details-modal {

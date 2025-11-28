@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { eventAPI } from '../services/api';
 import './EditGymSessionModal.css';
 
-const EditGymSessionModal = ({ gymSession, isOpen, onClose, onSuccess }) => {
+const EditGymSessionModal = ({ session, onClose, onSuccess }) => {
+  const gymSession = session; // Backwards compatibility
   const [formData, setFormData] = useState(gymSession || {
     date: '',
     time: '',
@@ -46,10 +47,6 @@ const EditGymSessionModal = ({ gymSession, isOpen, onClose, onSuccess }) => {
     if (!formData.duration || formData.duration < 15 || formData.duration > 180) {
       newErrors.duration = 'Duration must be between 15 and 180 minutes';
     }
-    if (!formData.type) newErrors.type = 'Session type is required';
-    if (!formData.maxParticipants || formData.maxParticipants < 1 || formData.maxParticipants > 50) {
-      newErrors.maxParticipants = 'Max participants must be between 1 and 50';
-    }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -61,13 +58,14 @@ const EditGymSessionModal = ({ gymSession, isOpen, onClose, onSuccess }) => {
     setLoading(true);
     try {
       const token = localStorage.getItem('token');
+      // Only send date, time, and duration as per backend restrictions
       const gymSessionData = {
-        ...formData,
-        duration: parseInt(formData.duration),
-        maxParticipants: parseInt(formData.maxParticipants)
+        date: formData.date,
+        time: formData.time,
+        duration: parseInt(formData.duration)
       };
       await eventAPI.updateGymSession(gymSession._id, gymSessionData, token);
-      onSuccess('Gym session updated successfully!');
+      onSuccess();
       onClose();
     } catch (error) {
       const errorMessage = error.message || 'Failed to update gym session. Please try again.';
@@ -77,7 +75,7 @@ const EditGymSessionModal = ({ gymSession, isOpen, onClose, onSuccess }) => {
     }
   };
 
-  if (!isOpen) return null;
+  if (!gymSession) return null;
 
   return (
     <div className="modal-overlay">
@@ -86,6 +84,7 @@ const EditGymSessionModal = ({ gymSession, isOpen, onClose, onSuccess }) => {
           <h2>Edit Gym Session</h2>
           <button className="modal-close-button" onClick={onClose}>&times;</button>
         </div>
+        <p className="edit-note">Note: Only date, time, and duration can be edited.</p>
         <form onSubmit={handleSubmit} className="edit-form">
           <div className="form-row">
             <div className="form-group">
@@ -132,38 +131,30 @@ const EditGymSessionModal = ({ gymSession, isOpen, onClose, onSuccess }) => {
             </div>
 
             <div className="form-group">
-              <label htmlFor="type">Session Type *</label>
-              <select
+              <label htmlFor="type">Session Type</label>
+              <input
+                type="text"
                 id="type"
                 name="type"
                 value={formData.type}
-                onChange={handleInputChange}
-                className={errors.type ? 'error' : ''}
-              >
-                <option value="yoga">Yoga</option>
-                <option value="pilates">Pilates</option>
-                <option value="aerobics">Aerobics</option>
-                <option value="Zumba">Zumba</option>
-                <option value="cross circuit">Cross Circuit</option>
-                <option value="kick-boxing">Kick-boxing</option>
-              </select>
-              {errors.type && <span className="error-text">{errors.type}</span>}
+                disabled
+                className="disabled-field"
+              />
+              <span className="field-note">Cannot be changed</span>
             </div>
           </div>
 
           <div className="form-group">
-            <label htmlFor="maxParticipants">Max Number of Participants *</label>
+            <label htmlFor="maxParticipants">Max Number of Participants</label>
             <input
               type="number"
               id="maxParticipants"
               name="maxParticipants"
               value={formData.maxParticipants}
-              onChange={handleInputChange}
-              className={errors.maxParticipants ? 'error' : ''}
-              min="1"
-              max="50"
+              disabled
+              className="disabled-field"
             />
-            {errors.maxParticipants && <span className="error-text">{errors.maxParticipants}</span>}
+            <span className="field-note">Cannot be changed</span>
           </div>
 
           {errors.submit && <span className="error-text">{errors.submit}</span>}

@@ -154,3 +154,28 @@
   background-color: #cccccc;
   cursor: not-allowed;
 }
+
+/* Additional styles for edit restrictions */
+.edit-note {
+  margin: 15px 0;
+  padding: 10px 15px;
+  background: #fff3cd;
+  color: #856404;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.disabled-field {
+  background: #f5f5f5 !important;
+  color: #999 !important;
+  cursor: not-allowed !important;
+}
+
+.field-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #999;
+  font-style: italic;
+}

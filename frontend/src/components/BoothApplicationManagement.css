@@ -71,132 +71,6 @@
   border-color: #667eea;
 }
 
-.filter-btn.vendor-polls-btn {
-  background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
-  color: white;
-  border-color: #f093fb;
-  text-decoration: none;
-  display: inline-block;
-}
-
-.filter-btn.vendor-polls-btn:hover {
-  background: linear-gradient(135deg, #f5576c 0%, #f093fb 100%);
-  border-color: #f5576c;
-  color: white;
-  transform: translateY(-1px);
-}
-
-/* Overlapping Alerts Styles */
-.overlapping-alerts {
-  background: linear-gradient(135deg, #fff5f5 0%, #fff0f0 100%);
-  border: 2px solid #ff6b6b;
-  border-radius: 12px;
-  padding: 20px;
-  margin-bottom: 30px;
-  box-shadow: 0 4px 15px rgba(255, 107, 107, 0.1);
-}
-
-.alert-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 15px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid #ffcccc;
-}
-
-.alert-header h3 {
-  margin: 0;
-  color: #d63031;
-  font-size: 18px;
-  font-weight: 600;
-}
-
-.alert-icon {
-  font-size: 24px;
-  margin-right: 10px;
-}
-
-.alert-count {
-  background: #ff6b6b;
-  color: white;
-  padding: 4px 12px;
-  border-radius: 20px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.alerts-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.conflict-item {
-  background: white;
-  border: 1px solid #ffcccc;
-  border-radius: 8px;
-  padding: 15px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  transition: all 0.3s ease;
-}
-
-.conflict-item:hover {
-  box-shadow: 0 2px 8px rgba(255, 107, 107, 0.15);
-  transform: translateY(-1px);
-}
-
-.conflict-vendors {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1;
-}
-
-.vendor-name {
-  font-weight: 600;
-  color: #2d3436;
-  background: linear-gradient(135deg, #ff6b6b 0%, #ff8787 100%);
-  color: white;
-  padding: 4px 10px;
-  border-radius: 15px;
-  font-size: 13px;
-}
-
-.vs-text {
-  color: #ff6b6b;
-  font-weight: 600;
-  font-size: 12px;
-}
-
-.conflict-period {
-  color: #636e72;
-  font-size: 13px;
-  margin-right: 20px;
-  white-space: nowrap;
-}
-
-.create-poll-btn {
-  background: linear-gradient(135deg, #00b894 0%, #00cec9 100%);
-  color: white;
-  border: none;
-  padding: 8px 16px;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  white-space: nowrap;
-}
-
-.create-poll-btn:hover {
-  background: linear-gradient(135deg, #00cec9 0%, #00b894 100%);
-  transform: translateY(-1px);
-  box-shadow: 0 2px 8px rgba(0, 190, 148, 0.3);
-}
-
 /* Applications Grid */
 .applications-container {
   background: white;
@@ -602,6 +476,71 @@
 .form-group textarea:focus {
   outline: none;
   border-color: #667eea;
+}
+
+/* Document and ID Download Styles */
+.attendee-item-with-id {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 15px;
+  background: #f8f9fa;
+  border-radius: 6px;
+  margin-bottom: 10px;
+}
+
+.attendee-main {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  flex: 1;
+}
+
+.phone-number {
+  color: #666;
+  font-size: 0.9em;
+}
+
+.download-id-btn {
+  background: #007bff;
+  color: white;
+  border: none;
+  padding: 8px 15px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.9em;
+  transition: background 0.3s;
+}
+
+.download-id-btn:hover {
+  background: #0056b3;
+}
+
+.no-id-text {
+  color: #999;
+  font-style: italic;
+  font-size: 0.9em;
+}
+
+.document-buttons {
+  display: flex;
+  gap: 10px;
+  margin-top: 15px;
+}
+
+.download-doc-btn {
+  background: #28a745;
+  color: white;
+  border: none;
+  padding: 8px 15px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.9em;
+  transition: background 0.3s;
+}
+
+.download-doc-btn:hover {
+  background: #218838;
 }
 
 /* Responsive Design */
