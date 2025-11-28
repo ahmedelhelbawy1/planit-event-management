@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { eventAPI } from '../services/api';
+import { eventAPI, paymentAPI } from '../services/api';
+import EventRatingsComments from './EventRatingsComments';
 import './MyRegistrations.css';
 
 const MyRegistrations = () => {
@@ -10,8 +11,16 @@ const MyRegistrations = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('upcoming');
+  const [user, setUser] = useState(null);
+  const [message, setMessage] = useState({ type: '', text: '' });
+  const [cancellingId, setCancellingId] = useState(null);
 
   useEffect(() => {
+    // Load user data
+    const storedUser = localStorage.getItem('user');
+    if (storedUser) {
+      setUser(JSON.parse(storedUser));
+    }
     loadRegistrations();
   }, []);
 
@@ -56,7 +65,43 @@ const MyRegistrations = () => {
     }
   };
 
-  const renderWorkshops = (workshops) => {
+  const handleCancelRegistration = async (eventId, eventType, eventName) => {
+    if (!window.confirm(`Are you sure you want to cancel your registration for "${eventName}"? If you paid, the amount will be refunded to your wallet.`)) {
+      return;
+    }
+
+    try {
+      setCancellingId(eventId);
+      const token = localStorage.getItem('token');
+      const response = await paymentAPI.cancelRegistration(eventId, eventType, token);
+      
+      setMessage({ 
+        type: 'success', 
+        text: response.message || 'Registration cancelled successfully'
+      });
+      
+      // Reload registrations
+      await loadRegistrations();
+      
+      setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+    } catch (error) {
+      setMessage({ 
+        type: 'error', 
+        text: error.message || 'Failed to cancel registration' 
+      });
+      setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+    } finally {
+      setCancellingId(null);
+    }
+  };
+
+  const canCancelRegistration = (event) => {
+    const now = new Date();
+    const startDate = new Date(event.startDateTime);
+    return now < startDate; // Can only cancel if event hasn't started
+  };
+
+  const renderWorkshops = (workshops, isPast = false) => {
     if (workshops.length === 0) {
       return (
         <div className="no-registrations">
@@ -83,12 +128,35 @@ const MyRegistrations = () => {
             <p><strong>Registration Deadline:</strong> {formatDateTime(workshop.registrationDeadline)}</p>
             <p><strong>Description:</strong> {workshop.shortDescription}</p>
           </div>
+          
+          {/* Cancel Registration Button - Only for upcoming events */}
+          {!isPast && canCancelRegistration(workshop) && (
+            <div className="registration-actions">
+              <button
+                className="cancel-registration-btn"
+                onClick={() => handleCancelRegistration(workshop._id, 'workshop', workshop.name)}
+                disabled={cancellingId === workshop._id}
+              >
+                {cancellingId === workshop._id ? 'Cancelling...' : 'Cancel Registration'}
+              </button>
+            </div>
+          )}
+          
+          {/* Ratings and Comments Section - Only for past events */}
+          {isPast && user && (
+            <EventRatingsComments 
+              event={workshop}
+              eventType="workshop"
+              user={user}
+              onUpdate={loadRegistrations}
+            />
+          )}
         </div>
       );
     });
   };
 
-  const renderTrips = (trips) => {
+  const renderTrips = (trips, isPast = false) => {
     if (trips.length === 0) {
       return (
         <div className="no-registrations">
@@ -115,6 +183,29 @@ const MyRegistrations = () => {
             <p><strong>Registration Deadline:</strong> {formatDateTime(trip.registrationDeadline)}</p>
             <p><strong>Description:</strong> {trip.shortDescription}</p>
           </div>
+          
+          {/* Cancel Registration Button - Only for upcoming events */}
+          {!isPast && canCancelRegistration(trip) && (
+            <div className="registration-actions">
+              <button
+                className="cancel-registration-btn"
+                onClick={() => handleCancelRegistration(trip._id, 'trip', trip.name)}
+                disabled={cancellingId === trip._id}
+              >
+                {cancellingId === trip._id ? 'Cancelling...' : 'Cancel Registration'}
+              </button>
+            </div>
+          )}
+          
+          {/* Ratings and Comments Section - Only for past events */}
+          {isPast && user && (
+            <EventRatingsComments 
+              event={trip}
+              eventType="trip"
+              user={user}
+              onUpdate={loadRegistrations}
+            />
+          )}
         </div>
       );
     });
@@ -150,6 +241,13 @@ const MyRegistrations = () => {
         <p>View all your registered workshops and trips</p>
       </div>
 
+      {/* Message Display */}
+      {message.text && (
+        <div className={`message ${message.type}`}>
+          {message.text}
+        </div>
+      )}
+
       <div className="registrations-tabs">
         <button 
           className={`tab-button ${activeTab === 'upcoming' ? 'active' : ''}`}
@@ -177,14 +275,14 @@ const MyRegistrations = () => {
             <div className="registrations-section">
               <h3>Workshops</h3>
               <div className="registrations-list">
-                {renderWorkshops(currentRegistrations.workshops)}
+                {renderWorkshops(currentRegistrations.workshops, activeTab === 'past')}
               </div>
             </div>
 
             <div className="registrations-section">
               <h3>Trips</h3>
               <div className="registrations-list">
-                {renderTrips(currentRegistrations.trips)}
+                {renderTrips(currentRegistrations.trips, activeTab === 'past')}
               </div>
             </div>
           </>

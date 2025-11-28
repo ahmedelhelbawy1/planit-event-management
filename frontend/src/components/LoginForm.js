@@ -1,33 +1,48 @@
 import React, { useState } from 'react';
+import {
+  Alert,
+  Box,
+  Button,
+  Container,
+  Paper,
+  Stack,
+  TextField,
+  Typography,
+  InputAdornment,
+  IconButton,
+  Divider,
+} from '@mui/material';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { authAPI } from '../services/api';
-import './LoginForm.css';
+import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
+import Visibility from '@mui/icons-material/Visibility';
+import VisibilityOff from '@mui/icons-material/VisibilityOff';
+import LoginIcon from '@mui/icons-material/Login';
 
 const LoginForm = ({ onLoginSuccess }) => {
+  const navigate = useNavigate();
   const [formData, setFormData] = useState({
     usernameOrEmail: '',
-    password: ''
+    password: '',
   });
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
   const [errors, setErrors] = useState({});
+  const [showPassword, setShowPassword] = useState(false);
 
-  // Handle input changes
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({
+  const handleInputChange = (event) => {
+    const { name, value } = event.target;
+    setFormData((prev) => ({
       ...prev,
-      [name]: value
+      [name]: value,
     }));
-    // Clear error when user starts typing
+
     if (errors[name]) {
-      setErrors(prev => ({
-        ...prev,
-        [name]: ''
-      }));
+      setErrors((prev) => ({ ...prev, [name]: '' }));
     }
   };
 
-  // Validate form
   const validateForm = () => {
     const newErrors = {};
 
@@ -43,10 +58,9 @@ const LoginForm = ({ onLoginSuccess }) => {
     return Object.keys(newErrors).length === 0;
   };
 
-  // Handle form submission
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+
     if (!validateForm()) {
       return;
     }
@@ -56,34 +70,20 @@ const LoginForm = ({ onLoginSuccess }) => {
 
     try {
       const response = await authAPI.login(formData);
-      console.log('Login response:', response.data);
-      console.log('Login response.data:', response.data);
-      console.log('Login response.data.token:', response.data?.token);
-      
-      // Store token and user data in localStorage
-      if (response.data && response.data.token) {
-        localStorage.setItem('token', response.data.token);
-        localStorage.setItem('user', JSON.stringify(response.data.user));
-        console.log('Token stored:', response.data.token);
-        console.log('User stored:', response.data.user);
-      } else {
-        console.error('No token found in response:', response.data);
-      }
-      
-      setMessage({ 
-        type: 'success', 
-        text: 'Login successful! Redirecting...' 
+      localStorage.setItem('token', response.data.token);
+      localStorage.setItem('user', JSON.stringify(response.data.user));
+      setMessage({
+        type: 'success',
+        text: 'Login successful! Redirecting...',
       });
-      
-      // Call the success callback to redirect
       setTimeout(() => {
         onLoginSuccess(response.data.user);
-      }, 1000);
-
+        navigate('/dashboard');
+      }, 800);
     } catch (error) {
-      setMessage({ 
-        type: 'error', 
-        text: error.message || 'Login failed. Please check your credentials.' 
+      setMessage({
+        type: 'error',
+        text: error.message || 'Login failed. Please check your credentials.',
       });
     } finally {
       setLoading(false);
@@ -91,66 +91,158 @@ const LoginForm = ({ onLoginSuccess }) => {
   };
 
   return (
-    <div className="login-container">
-      <div className="login-form">
-        <h2>Welcome Back</h2>
-        <p className="login-subtitle">Sign in to your Planit account</p>
-        
-        <form onSubmit={handleSubmit}>
-          {/* Username or Email */}
-          <div className="form-group">
-            <label htmlFor="usernameOrEmail">Username or Email</label>
-            <input
-              type="text"
-              id="usernameOrEmail"
-              name="usernameOrEmail"
-              value={formData.usernameOrEmail}
-              onChange={handleInputChange}
-              className={errors.usernameOrEmail ? 'error' : ''}
-              placeholder="Enter your username or email"
-              required
-            />
-            {errors.usernameOrEmail && <span className="error-text">{errors.usernameOrEmail}</span>}
-          </div>
+    <Container maxWidth="sm" sx={{ py: 8 }}>
+      <Paper
+        elevation={0}
+        sx={{
+          p: { xs: 4, md: 5 },
+          borderRadius: 3,
+          border: '1px solid',
+          borderColor: 'divider',
+          boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06)',
+        }}
+      >
+        <Stack spacing={4}>
+          {/* Header */}
+          <Box textAlign="center">
+            <Box
+              sx={{
+                width: 72,
+                height: 72,
+                borderRadius: '16px',
+                background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                margin: '0 auto 20px',
+                boxShadow: '0 10px 25px rgba(99,102,241,0.3)',
+              }}
+            >
+              <LoginIcon sx={{ fontSize: 36, color: 'white' }} />
+            </Box>
+            <Typography
+              variant="h4"
+              gutterBottom
+              sx={{
+                fontWeight: 700,
+                color: 'text.primary',
+              }}
+            >
+              Welcome Back
+            </Typography>
+            <Typography variant="body1" color="text.secondary">
+              Sign in to access your Planit dashboard
+            </Typography>
+          </Box>
 
-          {/* Password */}
-          <div className="form-group">
-            <label htmlFor="password">Password</label>
-            <input
-              type="password"
-              id="password"
-              name="password"
-              value={formData.password}
-              onChange={handleInputChange}
-              className={errors.password ? 'error' : ''}
-              placeholder="Enter your password"
-              required
-            />
-            {errors.password && <span className="error-text">{errors.password}</span>}
-          </div>
-
-          {/* Message Display */}
+          {/* Alert */}
           {message.text && (
-            <div className={`message ${message.type}`}>
+            <Alert
+              severity={message.type === 'error' ? 'error' : 'success'}
+              sx={{ borderRadius: 2 }}
+            >
               {message.text}
-            </div>
+            </Alert>
           )}
 
-          {/* Submit Button */}
-          <button 
-            type="submit" 
-            className="submit-btn"
-            disabled={loading}
-          >
-            {loading ? 'Signing In...' : 'Sign In'}
-          </button>
-        </form>
+          {/* Form */}
+          <Box component="form" onSubmit={handleSubmit}>
+            <Stack spacing={3}>
+              <TextField
+                label="Username or Email"
+                name="usernameOrEmail"
+                value={formData.usernameOrEmail}
+                onChange={handleInputChange}
+                error={Boolean(errors.usernameOrEmail)}
+                helperText={errors.usernameOrEmail}
+                fullWidth
+                autoFocus
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <PersonOutlineIcon sx={{ color: 'text.secondary' }} />
+                    </InputAdornment>
+                  ),
+                }}
+              />
+              <TextField
+                label="Password"
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                value={formData.password}
+                onChange={handleInputChange}
+                error={Boolean(errors.password)}
+                helperText={errors.password}
+                fullWidth
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <LockOutlinedIcon sx={{ color: 'text.secondary' }} />
+                    </InputAdornment>
+                  ),
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <IconButton
+                        onClick={() => setShowPassword(!showPassword)}
+                        edge="end"
+                        size="small"
+                      >
+                        {showPassword ? <VisibilityOff /> : <Visibility />}
+                      </IconButton>
+                    </InputAdornment>
+                  ),
+                }}
+              />
 
-        <div className="login-footer">
-          <p>Don't have an account? <a href="/">Sign up here</a></p>
-        </div>
-      </div>
-    </div>
+              <Button
+                type="submit"
+                variant="contained"
+                size="large"
+                disabled={loading}
+                fullWidth
+                sx={{
+                  py: 1.5,
+                  fontSize: '1rem',
+                  fontWeight: 600,
+                  mt: 1,
+                }}
+              >
+                {loading ? 'Signing in...' : 'Sign In'}
+              </Button>
+            </Stack>
+          </Box>
+
+          <Divider>
+            <Typography variant="body2" color="text.secondary" sx={{ px: 2 }}>
+              OR
+            </Typography>
+          </Divider>
+
+          {/* Footer */}
+          <Box textAlign="center">
+            <Typography variant="body2" color="text.secondary">
+              Don't have an account?{' '}
+              <Button
+                component={RouterLink}
+                to="/signup"
+                variant="text"
+                sx={{
+                  fontWeight: 600,
+                  p: 0,
+                  minWidth: 'auto',
+                  '&:hover': {
+                    backgroundColor: 'transparent',
+                    textDecoration: 'underline',
+                  },
+                }}
+              >
+                Sign up here
+              </Button>
+            </Typography>
+          </Box>
+        </Stack>
+      </Paper>
+    </Container>
   );
 };
 
