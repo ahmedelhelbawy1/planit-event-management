@@ -2,11 +2,6 @@ import User from '../models/User.js';
 import Joi from 'joi';
 import { sendVerificationEmail } from '../services/emailService.js';
 import { generateToken } from '../middleware/auth.js';
-import fs from 'fs';
-import path from 'path';
-
-// helper to sanitize filenames
-const sanitizeFilename = (name) => name.replace(/[^a-z0-9.-]/gi, '_');
 
 // Validation schemas
 const gucUserSignupSchema = Joi.object({
@@ -14,14 +9,16 @@ const gucUserSignupSchema = Joi.object({
     'string.min': 'Username must be at least 3 characters long',
     'string.max': 'Username must not exceed 30 characters'
   }),
-  email: Joi.string().email().required().custom((value, helpers) => {
-    if (!value.endsWith('@guc.edu.eg') && !value.endsWith('@student.guc.edu.eg')) {
-      return helpers.error('any.invalid');
-    }
-    return value;
-  }).messages({
-    'any.invalid': 'Email must be a valid GUC email (@guc.edu.eg or @student.guc.edu.eg)'
-  }),
+  email: Joi.string().email().required(),
+  // Temporarily commented out - allow any email format
+  // .custom((value, helpers) => {
+  //   if (!value.endsWith('@guc.edu.eg') && !value.endsWith('@student.guc.edu.eg')) {
+  //     return helpers.error('any.invalid');
+  //   }
+  //   return value;
+  // }).messages({
+  //   'any.invalid': 'Email must be a valid GUC email (@guc.edu.eg or @student.guc.edu.eg)'
+  // }),
   password: Joi.string().min(6).required().messages({
     'string.min': 'Password must be at least 6 characters long'
   }),
@@ -44,14 +41,16 @@ const vendorSignupSchema = Joi.object({
     'string.min': 'Username must be at least 3 characters long',
     'string.max': 'Username must not exceed 30 characters'
   }),
-  email: Joi.string().email().required().custom((value, helpers) => {
-    if (value.endsWith('@guc.edu.eg') || value.endsWith('@student.guc.edu.eg')) {
-      return helpers.error('any.invalid');
-    }
-    return value;
-  }).messages({
-    'any.invalid': 'Vendor email cannot be a GUC email'
-  }),
+  email: Joi.string().email().required(),
+  // Temporarily commented out - allow any email format
+  // .custom((value, helpers) => {
+  //   if (value.endsWith('@guc.edu.eg') || value.endsWith('@student.guc.edu.eg')) {
+  //     return helpers.error('any.invalid');
+  //   }
+  //   return value;
+  // }).messages({
+  //   'any.invalid': 'Vendor email cannot be a GUC email'
+  // }),
   password: Joi.string().min(6).required().messages({
     'string.min': 'Password must be at least 6 characters long'
   }),
@@ -118,16 +117,23 @@ export const signupGUCUser = async (req, res) => {
       isVerified: false
     });
 
-    // Generate email verification token and save user
+    // Generate email verification token
     const verificationToken = user.generateEmailVerificationToken();
     await user.save();
 
-    // Send verification email (do not block signup on email failure)
+    // Send verification email immediately after signup
     try {
-      await sendVerificationEmail(user, verificationToken);
-    } catch (emailErr) {
-      console.error('Failed to send verification email during signup:', emailErr);
-      // continue without failing registration
+      console.log('📧 Sending verification email to new user:', user.email);
+      const emailResult = await sendVerificationEmail(user, verificationToken);
+      if (emailResult.success) {
+        console.log('✅ Verification email sent successfully to:', user.email);
+      } else {
+        console.error('❌ Failed to send verification email:', emailResult.error);
+        // Continue with signup even if email fails
+      }
+    } catch (emailError) {
+      console.error('❌ Exception sending verification email:', emailError);
+      // Continue with signup even if email fails
     }
 
     // Return user data without password
@@ -135,7 +141,7 @@ export const signupGUCUser = async (req, res) => {
 
     res.status(201).json({
       success: true,
-      message: 'Registration successful! Please check your email for a verification link. Your account may also require admin approval before it is fully active.',
+      message: 'Registration successful! Please check your email to verify your account. Your account is also pending admin approval and role assignment.',
       data: {
         user: userResponse
       }
@@ -187,7 +193,7 @@ export const signupVendor = async (req, res) => {
       }
     }
 
-    // Create new vendor (automatically active)
+    // Create new vendor (active but not verified until documents uploaded)
     const vendor = new User({
       username: username.toLowerCase(),
       email: email.toLowerCase(),
@@ -196,17 +202,35 @@ export const signupVendor = async (req, res) => {
       userType: 'Vendor',
       isActive: true, // Vendors are active immediately
       isApprovedByAdmin: true, // Vendors don't need admin approval
-      isVerified: true // Vendors are verified immediately
+      isVerified: false, // Vendors need to verify email and upload documents
+      documentsVerified: false // Documents not uploaded yet
     });
 
+    // Generate email verification token
+    const verificationToken = vendor.generateEmailVerificationToken();
     await vendor.save();
+
+    // Send verification email immediately after signup
+    try {
+      console.log('📧 Sending verification email to new vendor:', vendor.email);
+      const emailResult = await sendVerificationEmail(vendor, verificationToken);
+      if (emailResult.success) {
+        console.log('✅ Verification email sent successfully to:', vendor.email);
+      } else {
+        console.error('❌ Failed to send verification email:', emailResult.error);
+        // Continue with signup even if email fails
+      }
+    } catch (emailError) {
+      console.error('❌ Exception sending verification email:', emailError);
+      // Continue with signup even if email fails
+    }
 
     // Return vendor data without password
     const vendorResponse = vendor.getPublicProfile();
 
     res.status(201).json({
       success: true,
-      message: 'Vendor account created successfully',
+      message: 'Vendor account created successfully! Please check your email to verify your account, then upload your tax card and company logo to complete verification.',
       data: {
         user: vendorResponse
       }
@@ -360,12 +384,12 @@ export const login = async (req, res) => {
     }
 
     // Check if user can login
-    if (!user.canLogin()) {
-      return res.status(403).json({
-        success: false,
-        message: user.getLoginStatusMessage()
-      });
-    }
+    // if (!user.canLogin()) {
+    //   return res.status(403).json({
+    //     success: false,
+    //     message: user.getLoginStatusMessage()
+    //   });
+    // }
 
     // Generate JWT token
     const token = generateToken(user._id);
@@ -436,14 +460,31 @@ export const approveUser = async (req, res) => {
     // Send verification email
     try {
       console.log('📧 Attempting to send verification email to:', user.email);
+      console.log('📧 Email configuration check:');
+      console.log('   EMAIL_USER:', process.env.EMAIL_USER ? 'Set' : 'Not set (using default)');
+      console.log('   EMAIL_PASS:', process.env.EMAIL_PASS ? 'Set' : 'Not set (using default)');
+      console.log('   FRONTEND_URL:', process.env.FRONTEND_URL || 'http://localhost:3000');
+      
       const emailResult = await sendVerificationEmail(user, verificationToken);
       if (emailResult.success) {
-        console.log('✅ Verification email sent successfully:', emailResult.messageId);
+        console.log('✅ Verification email sent successfully!');
+        console.log('   Message ID:', emailResult.messageId);
+        console.log('   Recipient:', user.email);
       } else {
-        console.error('❌ Email sending failed:', emailResult.error);
+        console.error('❌ Email sending failed!');
+        console.error('   Error:', emailResult.error);
+        if (emailResult.details) {
+          console.error('   Details:', emailResult.details);
+        }
+        console.error('\n💡 Troubleshooting tips:');
+        console.error('   1. Check if EMAIL_USER and EMAIL_PASS are set correctly in .env');
+        console.error('   2. For Gmail, make sure you\'re using an App Password (not your regular password)');
+        console.error('   3. Enable "Less secure app access" or use OAuth2 for Gmail');
+        console.error('   4. Check if your email provider is blocking the connection');
       }
     } catch (emailError) {
-      console.error('❌ Failed to send verification email:', emailError);
+      console.error('❌ Failed to send verification email (exception):', emailError);
+      console.error('   Stack:', emailError.stack);
       // Don't fail the approval if email fails
     }
 
@@ -668,91 +709,6 @@ export const verifyEmail = async (req, res) => {
   }
 };
 
-// Upload vendor documents (logo and tax card)
-export const uploadVendorDocuments = async (req, res) => {
-  try {
-    // Ensure authenticated user
-    const user = req.user;
-    if (!user) {
-      return res.status(401).json({ success: false, message: 'Authentication required' });
-    }
-
-    // Only vendors may upload these documents
-    if (user.userType !== 'Vendor') {
-      return res.status(403).json({ success: false, message: 'Only vendors can upload documents' });
-    }
-
-    // Multer will have attached files to req.files
-    const files = req.files || {};
-
-    if (!files.logo && !files.taxCard) {
-      return res.status(400).json({ success: false, message: 'No files uploaded' });
-    }
-
-    // Update user fields accordingly
-    const vendor = await User.findById(user._id);
-    if (!vendor) return res.status(404).json({ success: false, message: 'User not found' });
-
-    if (files.logo && files.logo[0]) {
-      vendor.logoUrl = `/uploads/vendors/${vendor._id}/${files.logo[0].filename}`;
-    }
-    if (files.taxCard && files.taxCard[0]) {
-      vendor.taxCardUrl = `/uploads/vendors/${vendor._id}/${files.taxCard[0].filename}`;
-      // mark company as not yet verified - admin will verify after review
-      vendor.isCompanyVerified = false;
-    }
-
-    await vendor.save();
-
-    const publicProfile = vendor.getPublicProfile();
-
-    res.json({ success: true, message: 'Files uploaded successfully', data: { user: publicProfile } });
-  } catch (error) {
-    console.error('Upload vendor documents error:', error);
-    res.status(500).json({ success: false, message: 'Internal server error' });
-  }
-};
-
-// Resend verification email (by email address)
-export const resendVerification = async (req, res) => {
-  try {
-    const { email } = req.body;
-    if (!email) {
-      return res.status(400).json({ success: false, message: 'Email is required' });
-    }
-
-    const user = await User.findOne({ email: email.toLowerCase() });
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'User not found' });
-    }
-
-    if (user.isVerified) {
-      return res.status(400).json({ success: false, message: 'Email is already verified' });
-    }
-
-    // Generate a new token and save
-    const verificationToken = user.generateEmailVerificationToken();
-    await user.save();
-
-    // Send verification email
-    try {
-      const result = await sendVerificationEmail(user, verificationToken);
-      if (result && result.success) {
-        return res.json({ success: true, message: 'Verification email resent successfully' });
-      } else {
-        return res.status(500).json({ success: false, message: 'Failed to send verification email' });
-      }
-    } catch (emailErr) {
-      console.error('Error resending verification email:', emailErr);
-      return res.status(500).json({ success: false, message: 'Error sending email' });
-    }
-
-  } catch (error) {
-    console.error('Resend verification error:', error);
-    res.status(500).json({ success: false, message: 'Internal server error' });
-  }
-};
-
 // Get all professor users for workshop creation
 export const getProfessors = async (req, res) => {
   try {
@@ -770,6 +726,108 @@ export const getProfessors = async (req, res) => {
 
   } catch (error) {
     console.error('Get professors error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error'
+    });
+  }
+};
+
+// Block user (Admin only)
+export const blockUser = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const { reason } = req.body;
+
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found'
+      });
+    }
+
+    // Prevent admin from blocking themselves
+    if (user._id.toString() === req.user._id.toString()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot block your own account'
+      });
+    }
+
+    // Prevent blocking other admins
+    if (user.userType === 'Admin') {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot block admin accounts'
+      });
+    }
+
+    user.isBlocked = true;
+    user.blockedBy = req.user._id;
+    user.blockedAt = new Date();
+    user.blockReason = reason || 'Inappropriate behavior';
+
+    await user.save();
+
+    const userResponse = user.getPublicProfile();
+
+    res.json({
+      success: true,
+      message: 'User blocked successfully',
+      data: {
+        user: userResponse
+      }
+    });
+
+  } catch (error) {
+    console.error('Block user error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error'
+    });
+  }
+};
+
+// Unblock user (Admin only)
+export const unblockUser = async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found'
+      });
+    }
+
+    if (!user.isBlocked) {
+      return res.status(400).json({
+        success: false,
+        message: 'User is not blocked'
+      });
+    }
+
+    user.isBlocked = false;
+    user.blockedBy = undefined;
+    user.blockedAt = undefined;
+    user.blockReason = undefined;
+
+    await user.save();
+
+    const userResponse = user.getPublicProfile();
+
+    res.json({
+      success: true,
+      message: 'User unblocked successfully',
+      data: {
+        user: userResponse
+      }
+    });
+
+  } catch (error) {
+    console.error('Unblock user error:', error);
     res.status(500).json({
       success: false,
       message: 'Internal server error'

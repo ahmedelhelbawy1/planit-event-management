@@ -38,18 +38,8 @@ const conferenceSchema = new mongoose.Schema({
       validator: function(v) {
         return /^https?:\/\/.+/.test(v);
       },
-      message: 'Please enter a valid URL starting with http:// or https://'
+      message: 'Conference website link must be a valid URL starting with http:// or https://'
     }
-  },
-  accessControl: {
-    isRestricted: {
-      type: Boolean,
-      default: false
-    },
-    allowedUserTypes: [{
-      type: String,
-      enum: ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor']
-    }]
   },
   requiredBudget: {
     type: Number,
@@ -58,8 +48,8 @@ const conferenceSchema = new mongoose.Schema({
   },
   fundingSource: {
     type: String,
-    enum: ['external', 'GUC'],
-    required: true
+    required: true,
+    enum: ['external', 'GUC']
   },
   extraRequiredResources: {
     type: String,
@@ -72,36 +62,57 @@ const conferenceSchema = new mongoose.Schema({
     ref: 'User',
     required: true
   },
-  registrationDeadline: {
-    type: Date,
-    required: true
-  },
-  registrations: [{
-    name: {
-      type: String,
-      required: true,
-      trim: true
-    },
-    email: {
-      type: String,
-      required: true,
-      trim: true,
-      lowercase: true
-    },
-    studentStaffId: {
-      type: String,
-      required: true,
-      trim: true
-    },
-    userId: {
+  ratings: [{
+    user: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'User'
+      ref: 'User',
+      required: true
     },
-    registeredAt: {
+    rating: {
+      type: Number,
+      required: true,
+      min: 1,
+      max: 5
+    },
+    ratedAt: {
       type: Date,
       default: Date.now
     }
-  }]
+  }],
+  comments: [{
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true
+    },
+    text: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 1000
+    },
+    commentedAt: {
+      type: Date,
+      default: Date.now
+    },
+    isDeleted: {
+      type: Boolean,
+      default: false
+    },
+    deletedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User'
+    },
+    deletedAt: {
+      type: Date
+    }
+  }],
+  location: {
+    type: String,
+    required: true,
+    trim: true,
+    maxlength: 200
+  }
 }, { timestamps: true });
 
 // Add validation to ensure end date is after start date
@@ -113,15 +124,16 @@ conferenceSchema.pre('save', function(next) {
   next();
 });
 
-// Method to check if a user can register for this conference
-conferenceSchema.methods.canUserRegister = function(userType) {
-  // If access is not restricted, all users can register
-  if (!this.accessControl.isRestricted) {
-    return true;
-  }
-  
-  // If restricted, check if user type is in allowed list
-  return this.accessControl.allowedUserTypes.includes(userType);
+// Method to get average rating
+conferenceSchema.methods.getAverageRating = function() {
+  if (this.ratings.length === 0) return 0;
+  const sum = this.ratings.reduce((acc, r) => acc + r.rating, 0);
+  return (sum / this.ratings.length).toFixed(1);
+};
+
+// Method to check if conference has ended
+conferenceSchema.methods.hasEnded = function() {
+  return new Date() > this.endDateTime;
 };
 
 const Conference = mongoose.model('Conference', conferenceSchema);

@@ -4,34 +4,16 @@ const vendorPollSchema = new mongoose.Schema({
   title: {
     type: String,
     required: true,
-    trim: true
+    trim: true,
+    maxlength: 200
   },
   description: {
     type: String,
-    required: true
+    required: true,
+    trim: true,
+    maxlength: 1000
   },
-  conflictingApplications: [{
-    application: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'PlatformBoothApplication',
-      required: true
-    },
-    vendorName: {
-      type: String,
-      required: true
-    },
-    boothLocation: {
-      type: String,
-      required: true
-    },
-    boothSize: {
-      type: String,
-      required: true
-    },
-    duration: {
-      type: Number,
-      required: true
-    },
+  duration: {
     startDate: {
       type: Date,
       required: true
@@ -40,34 +22,26 @@ const vendorPollSchema = new mongoose.Schema({
       type: Date,
       required: true
     }
-  }],
-  status: {
+  },
+  location: {
     type: String,
-    enum: ['active', 'closed'],
-    default: 'active'
+    required: true,
+    enum: ['north-1', 'north-2', 'north-3', 'east-1', 'east-2', 'east-3', 
+           'south-1', 'south-2', 'south-3', 'west-1', 'west-2', 'west-3']
   },
-  createdBy: {
+  vendors: [{
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'User',
-    required: true
-  },
-  createdAt: {
-    type: Date,
-    default: Date.now
-  },
-  endsAt: {
-    type: Date,
-    required: true
-  },
+    ref: 'User'
+  }],
   votes: [{
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true
     },
-    selectedApplication: {
+    vendor: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'PlatformBoothApplication',
+      ref: 'User',
       required: true
     },
     votedAt: {
@@ -75,23 +49,52 @@ const vendorPollSchema = new mongoose.Schema({
       default: Date.now
     }
   }],
-  winningApplication: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'PlatformBoothApplication'
+  status: {
+    type: String,
+    enum: ['active', 'closed'],
+    default: 'active'
   },
-  processedAt: {
+  closedAt: {
     type: Date
+  },
+  createdBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    required: true
+  },
+  pollDeadline: {
+    type: Date,
+    required: true
   }
 }, {
   timestamps: true
 });
 
 // Index for efficient queries
-vendorPollSchema.index({ status: 1, endsAt: 1 });
-vendorPollSchema.index({ 'conflictingApplications.application': 1 });
-// Remove unique index on votes.user since users can vote in different polls
-// vendorPollSchema.index({ 'votes.user': 1 }, { unique: true });
+vendorPollSchema.index({ status: 1, pollDeadline: 1 });
+vendorPollSchema.index({ 'votes.user': 1 });
+
+// Virtual for vote counts per vendor
+vendorPollSchema.virtual('voteResults').get(function() {
+  const results = {};
+  this.vendors.forEach(vendorId => {
+    results[vendorId.toString()] = 0;
+  });
+  
+  this.votes.forEach(vote => {
+    const vendorId = vote.vendor.toString();
+    if (results[vendorId] !== undefined) {
+      results[vendorId]++;
+    }
+  });
+  
+  return results;
+});
+
+vendorPollSchema.set('toJSON', { virtuals: true });
+vendorPollSchema.set('toObject', { virtuals: true });
 
 const VendorPoll = mongoose.model('VendorPoll', vendorPollSchema);
 
 export default VendorPoll;
+

@@ -33,56 +33,27 @@ const gymSessionSchema = new mongoose.Schema({
     min: 1,
     max: 50
   },
-  accessControl: {
-    isRestricted: {
-      type: Boolean,
-      default: false
-    },
-    allowedUserTypes: [{
-      type: String,
-      enum: ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor']
-    }]
-  },
+  userRestrictions: [{
+    type: String,
+    enum: ['Student', 'Staff', 'TeacherAssistant', 'Professor']
+  }],
+  registeredUsers: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  }],
   status: {
     type: String,
-    enum: ['scheduled', 'canceled'],
-    default: 'scheduled'
+    enum: ['active', 'cancelled', 'scheduled'],
+    default: 'active'
+  },
+  cancelledAt: {
+    type: Date
   },
   createdBy: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
     required: true
-  },
-  registrationDeadline: {
-    type: Date,
-    required: true
-  },
-  registrations: [{
-    name: {
-      type: String,
-      required: true,
-      trim: true
-    },
-    email: {
-      type: String,
-      required: true,
-      trim: true,
-      lowercase: true
-    },
-    studentStaffId: {
-      type: String,
-      required: true,
-      trim: true
-    },
-    userId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User'
-    },
-    registeredAt: {
-      type: Date,
-      default: Date.now
-    }
-  }]
+  }
 }, { timestamps: true });
 
 // Add virtual for startDateTime (combining date and time)
@@ -109,17 +80,6 @@ gymSessionSchema.virtual('endDateTime').get(function() {
 // Ensure virtual fields are serialized
 gymSessionSchema.set('toJSON', { virtuals: true });
 gymSessionSchema.set('toObject', { virtuals: true });
-
-// Method to check if a user can register for this gym session
-gymSessionSchema.methods.canUserRegister = function(userType) {
-  // If access is not restricted, all users can register
-  if (!this.accessControl.isRestricted) {
-    return true;
-  }
-  
-  // If restricted, check if user type is in allowed list
-  return this.accessControl.allowedUserTypes.includes(userType);
-};
 
 const GymSession = mongoose.model('GymSession', gymSessionSchema);
 

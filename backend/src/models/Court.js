@@ -25,11 +25,8 @@ const courtSchema = new mongoose.Schema({
     trim: true
   },
   facilities: [String],
-  availabilitySlots: [{
-    date: {
-      type: Date,
-      required: true
-    },
+  // Fixed time slots that are available every day
+  timeSlots: [{
     startTime: {
       type: String,
       required: true
@@ -37,10 +34,6 @@ const courtSchema = new mongoose.Schema({
     endTime: {
       type: String,
       required: true
-    },
-    isAvailable: {
-      type: Boolean,
-      default: true
     }
   }]
 }, {
@@ -49,7 +42,6 @@ const courtSchema = new mongoose.Schema({
 
 // Index for efficient queries
 courtSchema.index({ type: 1 });
-courtSchema.index({ 'availabilitySlots.date': 1 });
 
 const Court = mongoose.model('Court', courtSchema);
 

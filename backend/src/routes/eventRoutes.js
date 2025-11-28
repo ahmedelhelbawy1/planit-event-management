@@ -10,7 +10,6 @@ import {
   deleteTrip,
   createWorkshop,
   getWorkshops,
-  getCertificateWorkshops,
   updateWorkshop,
   deleteWorkshop,
   createConference,
@@ -21,19 +20,18 @@ import {
   getGymSessions,
   updateGymSession,
   deleteGymSession,
-  cancelGymSession,
-  reopenGymSession,
+  registerForGymSession,
+  cancelGymSessionRegistration,
+  getMyGymRegistrations,
   getAllEvents,
   publishWorkshop,
   rejectWorkshop,
   requestWorkshopEdits,
   registerForWorkshop,
   registerForTrip,
-  registerForConference,
-  registerForGymSession,
   getMyRegistrations,
+  getWorkshopParticipants,
   applyToBazaar,
-  withdrawBazaarApplication,
   getMyBazaarApplications,
   getAllBazaarApplications,
   acceptBazaarApplication,
@@ -43,23 +41,18 @@ import {
   getAllPlatformBoothApplications,
   acceptPlatformBoothApplication,
   rejectPlatformBoothApplication,
-  uploadBoothAttendeeIds,
   getAcceptedPlatformBooths,
-  updateWorkshopAccessControl,
-  updateTripAccessControl,
-  updateBazaarAccessControl,
-  updateConferenceAccessControl,
-  updateGymSessionAccessControl,
-  getWorkshopParticipants,
-  sendWorkshopCertificate
+  rateEvent,
+  commentOnEvent,
+  deleteComment
 } from '../controllers/eventController.js';
-import { getFavoriteStatus } from '../controllers/eventController.js';
-import { addFavorite, removeFavorite, getFavorites } from '../controllers/eventController.js';
-import { authenticate, requireEventsOffice, optionalAuth } from '../middleware/auth.js';
-import { generateEventQRCode, verifyVisitToken } from '../controllers/qrController.js';
-import multer from 'multer';
-import fs from 'fs';
-import path from 'path';
+import {
+  exportRegistrations,
+  updateEventRestrictions,
+  generateQRCode,
+  getEventsForManagement
+} from '../controllers/eventManagementController.js';
+import { authenticate, requireEventsOffice, requireAdmin, optionalAuth } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -67,7 +60,6 @@ const router = express.Router();
 router.get('/bazaars', getBazaars);
 router.get('/trips', getTrips);
 router.get('/workshops', optionalAuth, getWorkshops); // Optional auth to support professors and events office
-router.get('/workshops/certificates', authenticate, getCertificateWorkshops); // For certificate management
 router.get('/conferences', getConferences);
 router.get('/gym-sessions', getGymSessions);
 router.get('/all', getAllEvents);
@@ -77,8 +69,6 @@ router.get('/platform-booths/accepted', getAcceptedPlatformBooths);
 router.post('/workshops', authenticate, createWorkshop);
 router.put('/workshops/:id', authenticate, updateWorkshop);
 router.delete('/workshops/:id', authenticate, deleteWorkshop);
-router.get('/workshops/:id/participants', authenticate, getWorkshopParticipants);
-router.post('/workshops/:id/registrations/:registrationId/certificate', authenticate, sendWorkshopCertificate);
 
 // Workshop management routes for Events Office
 router.post('/workshops/:id/publish', authenticate, requireEventsOffice, publishWorkshop);
@@ -88,15 +78,15 @@ router.post('/workshops/:id/request-edits', authenticate, requireEventsOffice, r
 // Registration routes (optional authentication - users can register with just email/name/id)
 router.post('/workshops/:id/register', optionalAuth, registerForWorkshop);
 router.post('/trips/:id/register', optionalAuth, registerForTrip);
-router.post('/conferences/:id/register', optionalAuth, registerForConference);
-router.post('/gym-sessions/:id/register', optionalAuth, registerForGymSession);
 
 // My registrations route (authentication required)
 router.get('/my-registrations', authenticate, getMyRegistrations);
 
+// Workshop participants route (professors only)
+router.get('/workshops/:id/participants', authenticate, getWorkshopParticipants);
+
 // Vendor bazaar application routes
 router.post('/bazaars/:id/apply', authenticate, applyToBazaar);
-router.delete('/bazaars/:id/withdraw', authenticate, withdrawBazaarApplication);
 router.get('/my-bazaar-applications', authenticate, getMyBazaarApplications);
 
 // Bazaar application management routes (Events Office/Admin only)
@@ -107,52 +97,42 @@ router.post('/bazaars/:bazaarId/applications/:applicationId/reject', authenticat
 // Platform booth application routes
 router.post('/platform-booths/apply', authenticate, applyForPlatformBooth);
 router.get('/my-platform-booth-applications', authenticate, getMyPlatformBoothApplications);
-// Multer storage for booth uploads (files will be stored under uploads/booths/:vendorId/:applicationId)
-const boothStorage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    try {
-      const vendorId = req.user ? req.user.id : 'anonymous';
-      const appId = req.params.id || 'unknown';
-      const dest = path.join(process.cwd(), 'uploads', 'booths', vendorId, appId);
-      fs.mkdirSync(dest, { recursive: true });
-      cb(null, dest);
-    } catch (err) {
-      cb(err);
-    }
-  },
-  filename: function (req, file, cb) {
-    const safe = file.originalname.replace(/[^a-z0-9.-]/gi, '_');
-    cb(null, `${Date.now()}-${safe}`);
-  }
-});
-
-const boothUpload = multer({ storage: boothStorage });
-
-// Vendor uploads attendee ID files for their own platform booth application
-router.post('/platform-booths/:id/attendees/upload', authenticate, boothUpload.any(), uploadBoothAttendeeIds);
-
-// Favorites routes for eligible users (students/staff/ta/professors)
-router.post('/favorites/:eventType/:id', authenticate, addFavorite);
-router.delete('/favorites/:eventType/:id', authenticate, removeFavorite);
-router.get('/favorites', authenticate, getFavorites);
-// Check favorite status for a specific event
-router.get('/favorites/:eventType/:id/status', authenticate, getFavoriteStatus);
 
 // Platform booth application management routes (Events Office/Admin only)
 router.get('/platform-booth-applications/all', authenticate, getAllPlatformBoothApplications);
 router.post('/platform-booth-applications/:applicationId/accept', authenticate, acceptPlatformBoothApplication);
 router.post('/platform-booth-applications/:applicationId/reject', authenticate, rejectPlatformBoothApplication);
 
+// Rating and Comment routes (available to all authenticated users who attended)
+// @route   POST /api/events/:eventType/:eventId/rate
+// @desc    Rate an event (workshop, trip, conference, bazaar)
+// @access  Protected (Student/Staff/TA/Professor who attended)
+router.post('/:eventType/:eventId/rate', authenticate, rateEvent);
+
+// @route   POST /api/events/:eventType/:eventId/comment
+// @desc    Comment on an event
+// @access  Protected (Student/Staff/TA/Professor who attended)
+router.post('/:eventType/:eventId/comment', authenticate, commentOnEvent);
+
+// @route   DELETE /api/events/:eventType/:eventId/comments/:commentId
+// @desc    Delete a comment (Admin only)
+// @access  Protected (Admin only)
+router.delete('/:eventType/:eventId/comments/:commentId', authenticate, requireAdmin, deleteComment);
+
+// Event Management routes (Events Office only)
+router.get('/management/all', authenticate, requireEventsOffice, getEventsForManagement);
+router.get('/management/:eventType/:eventId/export', authenticate, requireEventsOffice, exportRegistrations);
+router.put('/management/:eventType/:eventId/restrictions', authenticate, requireEventsOffice, updateEventRestrictions);
+router.get('/management/:eventType/:eventId/qr-code', authenticate, requireEventsOffice, generateQRCode);
+
+// Gym Session registration routes (for Students/Staff/TA/Professor - MUST be before router.use middleware)
+router.get('/gym-sessions/my-registrations', authenticate, getMyGymRegistrations);
+router.post('/gym-sessions/:id/register', authenticate, registerForGymSession);
+router.post('/gym-sessions/:id/cancel-registration', authenticate, cancelGymSessionRegistration);
+
 // Protected mutation routes for Events Office (authentication + Events Office role)
 router.use(authenticate);
 router.use(requireEventsOffice);
-
-// Endpoint to generate QR codes for events (bazaars or conferences)
-router.post('/bazaars/:id/qrcode', generateEventQRCode);
-router.post('/conferences/:id/qrcode', generateEventQRCode);
-
-// Public endpoint to verify QR visit tokens
-router.get('/visit/verify', verifyVisitToken);
 
 // Bazaar routes
 router.post('/bazaars', createBazaar);
@@ -169,18 +149,9 @@ router.post('/conferences', createConference);
 router.put('/conferences/:id', updateConference);
 router.delete('/conferences/:id', deleteConference);
 
-// Gym Session routes
+// Gym Session CRUD routes (Events Office only - protected by router.use middleware above)
 router.post('/gym-sessions', createGymSession);
 router.put('/gym-sessions/:id', updateGymSession);
 router.delete('/gym-sessions/:id', deleteGymSession);
-router.post('/gym-sessions/:id/cancel', cancelGymSession);
-router.post('/gym-sessions/:id/reopen', reopenGymSession);
-
-// Access Control routes (Events Office only)
-router.put('/workshops/:workshopId/access-control', authenticate, requireEventsOffice, updateWorkshopAccessControl);
-router.put('/trips/:tripId/access-control', authenticate, requireEventsOffice, updateTripAccessControl);
-router.put('/bazaars/:bazaarId/access-control', authenticate, requireEventsOffice, updateBazaarAccessControl);
-router.put('/conferences/:conferenceId/access-control', authenticate, requireEventsOffice, updateConferenceAccessControl);
-router.put('/gym-sessions/:gymSessionId/access-control', authenticate, requireEventsOffice, updateGymSessionAccessControl);
 
 export default router;

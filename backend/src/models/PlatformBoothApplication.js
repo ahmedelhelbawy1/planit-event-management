@@ -17,6 +17,10 @@ const platformBoothApplicationSchema = new mongoose.Schema({
       required: true,
       trim: true,
       lowercase: true
+    },
+    idDocument: {
+      type: String, // filename for uploaded ID
+      default: null
     }
   }],
   duration: {
@@ -42,7 +46,7 @@ const platformBoothApplicationSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['pending', 'accepted', 'rejected'],
+    enum: ['pending', 'accepted', 'rejected', 'cancelled'],
     default: 'pending'
   },
   startDate: {
@@ -64,6 +68,28 @@ const platformBoothApplicationSchema = new mongoose.Schema({
   },
   rejectionReason: {
     type: String
+  },
+  // Payment tracking
+  participationFee: {
+    type: Number,
+    default: 0
+  },
+  paymentStatus: {
+    type: String,
+    enum: ['not_required', 'pending', 'paid', 'overdue'],
+    default: 'not_required'
+  },
+  paymentDeadline: {
+    type: Date
+  },
+  paidAt: {
+    type: Date
+  },
+  stripePaymentIntentId: {
+    type: String
+  },
+  cancelledAt: {
+    type: Date
   }
 }, {
   timestamps: true

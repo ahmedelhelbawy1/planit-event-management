@@ -31,16 +31,10 @@ const bazaarSchema = new mongoose.Schema({
     type: Date,
     required: true
   },
-  accessControl: {
-    isRestricted: {
-      type: Boolean,
-      default: false
-    },
-    allowedUserTypes: [{
-      type: String,
-      enum: ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor']
-    }]
-  },
+  userRestrictions: [{
+    type: String,
+    enum: ['Student', 'Staff', 'TeacherAssistant', 'Professor']
+  }],
   vendorApplications: [{
     vendor: {
       type: mongoose.Schema.Types.ObjectId,
@@ -58,6 +52,10 @@ const bazaarSchema = new mongoose.Schema({
         required: true,
         trim: true,
         lowercase: true
+      },
+      idDocument: {
+        type: String, // filename for uploaded ID
+        default: null
       }
     }],
     boothSize: {
@@ -67,7 +65,7 @@ const bazaarSchema = new mongoose.Schema({
     },
     status: {
       type: String,
-      enum: ['pending', 'accepted', 'rejected'],
+      enum: ['pending', 'accepted', 'rejected', 'cancelled'],
       default: 'pending'
     },
     appliedAt: {
@@ -81,10 +79,27 @@ const bazaarSchema = new mongoose.Schema({
     reviewedAt: {
       type: Date
     },
+    // Payment tracking
+    participationFee: {
+      type: Number,
+      default: 0
+    },
     paymentStatus: {
       type: String,
-      enum: ['pending', 'paid'],
-      default: 'pending'
+      enum: ['not_required', 'pending', 'paid', 'overdue'],
+      default: 'not_required'
+    },
+    paymentDeadline: {
+      type: Date
+    },
+    paidAt: {
+      type: Date
+    },
+    stripePaymentIntentId: {
+      type: String
+    },
+    cancelledAt: {
+      type: Date
     }
   }],
   createdBy: {
@@ -95,7 +110,52 @@ const bazaarSchema = new mongoose.Schema({
   isActive: {
     type: Boolean,
     default: true
-  }
+  },
+  ratings: [{
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true
+    },
+    rating: {
+      type: Number,
+      required: true,
+      min: 1,
+      max: 5
+    },
+    ratedAt: {
+      type: Date,
+      default: Date.now
+    }
+  }],
+  comments: [{
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true
+    },
+    text: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 1000
+    },
+    commentedAt: {
+      type: Date,
+      default: Date.now
+    },
+    isDeleted: {
+      type: Boolean,
+      default: false
+    },
+    deletedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User'
+    },
+    deletedAt: {
+      type: Date
+    }
+  }]
 }, {
   timestamps: true
 });
@@ -132,15 +192,11 @@ bazaarSchema.methods.hasEnded = function() {
   return new Date() > this.endDateTime;
 };
 
-// Method to check if a user can register for this bazaar
-bazaarSchema.methods.canUserRegister = function(userType) {
-  // If access is not restricted, all users can register
-  if (!this.accessControl.isRestricted) {
-    return true;
-  }
-  
-  // If restricted, check if user type is in allowed list
-  return this.accessControl.allowedUserTypes.includes(userType);
+// Method to get average rating
+bazaarSchema.methods.getAverageRating = function() {
+  if (this.ratings.length === 0) return 0;
+  const sum = this.ratings.reduce((acc, r) => acc + r.rating, 0);
+  return (sum / this.ratings.length).toFixed(1);
 };
 
 export default mongoose.model('Bazaar', bazaarSchema);

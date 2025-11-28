@@ -94,6 +94,63 @@ export const requireEventsOffice = (req, res, next) => {
   next();
 };
 
+// Professor authorization middleware
+export const requireProfessor = (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({
+      success: false,
+      message: 'Authentication required.'
+    });
+  }
+
+  if (req.user.userType !== 'Professor') {
+    return res.status(403).json({
+      success: false,
+      message: 'Professor access required.'
+    });
+  }
+
+  next();
+};
+
+// Vendor authorization middleware
+export const requireVendor = (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({
+      success: false,
+      message: 'Authentication required.'
+    });
+  }
+
+  if (req.user.userType !== 'Vendor') {
+    return res.status(403).json({
+      success: false,
+      message: 'Vendor access required.'
+    });
+  }
+
+  next();
+};
+
+// Events Office or Admin authorization middleware
+export const requireEventsOfficeOrAdmin = (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({
+      success: false,
+      message: 'Authentication required.'
+    });
+  }
+
+  if (req.user.userType !== 'EventsOffice' && req.user.userType !== 'Admin') {
+    return res.status(403).json({
+      success: false,
+      message: 'Events Office or Admin access required.'
+    });
+  }
+
+  next();
+};
+
 // Optional authentication middleware (doesn't fail if no token)
 export const optionalAuth = async (req, res, next) => {
   try {
@@ -114,4 +171,24 @@ export const optionalAuth = async (req, res, next) => {
     console.error('Optional authentication error:', error);
     next(); // Continue even if authentication fails
   }
+};
+
+// GUC User authorization middleware (Student/Staff/TA/Professor)
+export const requireGUCUser = (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({
+      success: false,
+      message: 'Authentication required.'
+    });
+  }
+
+  const allowedTypes = ['Student', 'Staff', 'TeacherAssistant', 'Professor'];
+  if (!allowedTypes.includes(req.user.userType)) {
+    return res.status(403).json({
+      success: false,
+      message: 'This feature is only available to Students, Staff, TAs, and Professors.'
+    });
+  }
+
+  next();
 };

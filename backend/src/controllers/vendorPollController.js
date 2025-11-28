@@ -1,123 +1,89 @@
 import VendorPoll from '../models/VendorPoll.js';
-import PlatformBoothApplication from '../models/PlatformBoothApplication.js';
-import { sendNotification } from './notificationController.js';
+import User from '../models/User.js';
+import Joi from 'joi';
 
-// Create a new vendor poll for conflicting booth applications
+// Validation schema for creating a poll
+const pollSchema = Joi.object({
+  title: Joi.string().required().max(200),
+  description: Joi.string().required().max(1000),
+  duration: Joi.object({
+    startDate: Joi.date().required(),
+    endDate: Joi.date().required().greater(Joi.ref('startDate'))
+  }).required(),
+  location: Joi.string().required().valid(
+    'north-1', 'north-2', 'north-3', 'east-1', 'east-2', 'east-3',
+    'south-1', 'south-2', 'south-3', 'west-1', 'west-2', 'west-3'
+  ),
+  vendors: Joi.array().items(Joi.string()).min(2).required(),
+  pollDeadline: Joi.date().required()
+});
+
+// @desc    Create vendor poll (INTERNAL - only called automatically when conflicts occur)
+// @route   POST /api/vendor-polls
+// @access  Internal (not exposed to frontend)
 export const createVendorPoll = async (req, res) => {
-  try {
-    console.log('Create poll request body:', req.body);
-    console.log('User:', req.user);
-    
-    const { title, description, conflictingApplicationIds, endsAt } = req.body;
-
-    // Validate that user is Events Office
-    if (req.user.userType !== 'EventsOffice') {
-      return res.status(403).json({
-        success: false,
-        message: 'Only Events Office can create vendor polls'
-      });
-    }
-
-    // Validate conflicting applications
-    console.log('Looking for applications with IDs:', conflictingApplicationIds);
-    const applications = await PlatformBoothApplication.find({
-      _id: { $in: conflictingApplicationIds },
-      status: 'pending'
-    }).populate('vendor', 'username firstName lastName');
-
-    if (applications.length !== conflictingApplicationIds.length) {
-      return res.status(400).json({
-        success: false,
-        message: 'Some applications not found or not in pending status'
-      });
-    }
-
-    // Check for overlapping durations and locations
-    const hasConflicts = applications.some(app1 => 
-      applications.some(app2 => 
-        app1._id.toString() !== app2._id.toString() &&
-        app1.boothLocation === app2.boothLocation &&
-        ((app1.startDate <= app2.endDate && app1.endDate >= app2.startDate))
-      )
-    );
-
-    if (!hasConflicts) {
-      return res.status(400).json({
-        success: false,
-        message: 'Applications do not have conflicts in location and time'
-      });
-    }
-
-    const conflictingApplications = applications.map(app => ({
-      application: app._id,
-      vendorName: `${app.vendor.firstName} ${app.vendor.lastName}`,
-      boothLocation: app.boothLocation,
-      boothSize: app.boothSize,
-      duration: app.duration,
-      startDate: app.startDate,
-      endDate: app.endDate
-    }));
-
-    const poll = new VendorPoll({
-      title,
-      description,
-      conflictingApplications,
-      createdBy: req.user.id,
-      endsAt: new Date(endsAt)
-    });
-
-    await poll.save();
-
-    // TODO: Fix notification system later
-    // Send notifications to all users about the new poll
-    // await sendNotification({
-    //   title: 'New Vendor Booth Poll Available',
-    //   message: `Vote for vendor booth selection: ${title}`,
-    //   type: 'poll',
-    //   recipients: ['all'], // Send to all users
-    //   data: { pollId: poll._id }
-    // });
-
-    console.log('Poll created successfully:', poll._id);
-
-    res.status(201).json({
-      success: true,
-      message: 'Vendor poll created successfully',
-      data: {
-        poll
-      }
-    });
-  } catch (error) {
-    console.error('Create vendor poll error:', error);
-    console.error('Error stack:', error.stack);
-    res.status(500).json({
-      success: false,
-      message: 'Internal server error',
-      error: error.message
-    });
-  }
+  // This endpoint is disabled - polls are only created automatically when conflicts occur
+  return res.status(403).json({
+    success: false,
+    message: 'Polls can only be created automatically when two vendors apply for the same booth at the same duration'
+  });
 };
 
-// Get all active polls
-export const getActivePolls = async (req, res) => {
+// @desc    Get all vendor polls
+// @route   GET /api/vendor-polls
+// @access  Public (authenticated)
+export const getVendorPolls = async (req, res) => {
   try {
-    const polls = await VendorPoll.find({
-      status: 'active',
-      endsAt: { $gt: new Date() }
-    })
-    .populate('conflictingApplications.application', 'vendor attendees startDate endDate')
-    .populate('conflictingApplications.application.vendor', 'username firstName lastName email companyName')
-    .populate('createdBy', 'username firstName lastName')
-    .sort({ createdAt: -1 });
+    const { status } = req.query;
+    const query = {};
+
+    if (status) {
+      query.status = status;
+    }
+
+    const polls = await VendorPoll.find(query)
+      .populate('vendors', 'companyName email logo')
+      .populate('createdBy', 'firstName lastName')
+      .sort({ createdAt: -1 });
+
+    // Calculate vote results for each poll
+    const pollsWithResults = polls.map(poll => {
+      const pollObj = poll.toObject();
+      const voteResults = {};
+      const totalVotes = poll.votes.length;
+
+      poll.vendors.forEach(vendor => {
+        const vendorVotes = poll.votes.filter(
+          vote => vote.vendor.toString() === vendor._id.toString()
+        ).length;
+        voteResults[vendor._id.toString()] = {
+          count: vendorVotes,
+          percentage: totalVotes > 0 ? ((vendorVotes / totalVotes) * 100).toFixed(1) : 0
+        };
+      });
+
+      pollObj.voteResults = voteResults;
+      pollObj.totalVotes = totalVotes;
+      
+      // Check if current user has voted
+      if (req.user) {
+        const userVote = poll.votes.find(
+          vote => vote.user.toString() === req.user.id
+        );
+        pollObj.userVoted = !!userVote;
+        pollObj.userVotedFor = userVote ? userVote.vendor.toString() : null;
+      }
+
+      return pollObj;
+    });
 
     res.json({
       success: true,
-      data: {
-        polls
-      }
+      data: { polls: pollsWithResults }
     });
+
   } catch (error) {
-    console.error('Get active polls error:', error);
+    console.error('Get vendor polls error:', error);
     res.status(500).json({
       success: false,
       message: 'Internal server error'
@@ -125,16 +91,16 @@ export const getActivePolls = async (req, res) => {
   }
 };
 
-// Get a specific poll with voting details
-export const getPollById = async (req, res) => {
+// @desc    Get single vendor poll
+// @route   GET /api/vendor-polls/:id
+// @access  Public (authenticated)
+export const getVendorPoll = async (req, res) => {
   try {
     const { id } = req.params;
 
     const poll = await VendorPoll.findById(id)
-      .populate('conflictingApplications.application', 'vendor attendees startDate endDate')
-      .populate('conflictingApplications.application.vendor', 'username firstName lastName email companyName')
-      .populate('votes.user', 'username firstName lastName')
-      .populate('createdBy', 'username firstName lastName');
+      .populate('vendors', 'companyName email logo')
+      .populate('createdBy', 'firstName lastName');
 
     if (!poll) {
       return res.status(404).json({
@@ -143,21 +109,39 @@ export const getPollById = async (req, res) => {
       });
     }
 
+    const pollObj = poll.toObject();
+    const voteResults = {};
+    const totalVotes = poll.votes.length;
+
+    poll.vendors.forEach(vendor => {
+      const vendorVotes = poll.votes.filter(
+        vote => vote.vendor.toString() === vendor._id.toString()
+      ).length;
+      voteResults[vendor._id.toString()] = {
+        count: vendorVotes,
+        percentage: totalVotes > 0 ? ((vendorVotes / totalVotes) * 100).toFixed(1) : 0
+      };
+    });
+
+    pollObj.voteResults = voteResults;
+    pollObj.totalVotes = totalVotes;
+
     // Check if current user has voted
-    const userVote = poll.votes.find(vote => 
-      vote.user._id.toString() === req.user.id
-    );
+    if (req.user) {
+      const userVote = poll.votes.find(
+        vote => vote.user.toString() === req.user.id
+      );
+      pollObj.userVoted = !!userVote;
+      pollObj.userVotedFor = userVote ? userVote.vendor.toString() : null;
+    }
 
     res.json({
       success: true,
-      data: {
-        poll,
-        userVote,
-        hasVoted: !!userVote
-      }
+      data: { poll: pollObj }
     });
+
   } catch (error) {
-    console.error('Get poll by ID error:', error);
+    console.error('Get vendor poll error:', error);
     res.status(500).json({
       success: false,
       message: 'Internal server error'
@@ -165,28 +149,23 @@ export const getPollById = async (req, res) => {
   }
 };
 
-// Vote in a poll
-export const voteInPoll = async (req, res) => {
+// @desc    Vote on vendor poll
+// @route   POST /api/vendor-polls/:id/vote
+// @access  Protected (Student/Staff/TA/Professor)
+export const voteOnPoll = async (req, res) => {
   try {
-    console.log('Vote request - params:', req.params);
-    console.log('Vote request - body:', req.body);
-    console.log('Vote request - user:', req.user);
-    
-    const { pollId } = req.params;
-    const { selectedApplicationId } = req.body;
+    const { id } = req.params;
+    const { vendorId } = req.body;
+    const userId = req.user.id;
 
-    console.log('Processing vote for pollId:', pollId, 'selectedApplicationId:', selectedApplicationId);
-
-    // Validate that user can vote (students, staff, professors, TAs)
-    const allowedUserTypes = ['Student', 'Staff', 'Professor', 'TeacherAssistant'];
-    if (!allowedUserTypes.includes(req.user.userType)) {
-      return res.status(403).json({
+    if (!vendorId) {
+      return res.status(400).json({
         success: false,
-        message: 'Only students, staff, professors, and TAs can vote'
+        message: 'Vendor ID is required'
       });
     }
 
-    const poll = await VendorPoll.findById(pollId);
+    const poll = await VendorPoll.findById(id);
 
     if (!poll) {
       return res.status(404).json({
@@ -195,61 +174,61 @@ export const voteInPoll = async (req, res) => {
       });
     }
 
+    // Check if poll is active
     if (poll.status !== 'active') {
       return res.status(400).json({
         success: false,
-        message: 'Poll is no longer active'
+        message: 'This poll is closed'
       });
     }
 
-    if (new Date() > poll.endsAt) {
+    // Check if poll deadline has passed
+    if (new Date() > poll.pollDeadline) {
+      poll.status = 'closed';
+      poll.closedAt = new Date();
+      await poll.save();
+      
       return res.status(400).json({
         success: false,
-        message: 'Poll has ended'
+        message: 'Poll deadline has passed'
       });
     }
 
-    // Check if the selected application is in the conflicting applications
-    const isValidApplication = poll.conflictingApplications.some(
-      ca => ca.application.toString() === selectedApplicationId
-    );
-
-    if (!isValidApplication) {
+    // Check if vendor is in the poll
+    if (!poll.vendors.some(v => v.toString() === vendorId)) {
       return res.status(400).json({
         success: false,
-        message: 'Invalid application selection'
+        message: 'Invalid vendor for this poll'
       });
     }
 
     // Check if user has already voted
-    const existingVoteIndex = poll.votes.findIndex(
-      vote => vote.user.toString() === req.user.id
+    const existingVote = poll.votes.find(
+      vote => vote.user.toString() === userId
     );
 
-    if (existingVoteIndex !== -1) {
-      // Update existing vote
-      poll.votes[existingVoteIndex].selectedApplication = selectedApplicationId;
-      poll.votes[existingVoteIndex].votedAt = new Date();
-    } else {
-      // Add new vote
-      poll.votes.push({
-        user: req.user.id,
-        selectedApplication: selectedApplicationId,
-        votedAt: new Date()
+    if (existingVote) {
+      return res.status(400).json({
+        success: false,
+        message: 'You have already voted on this poll'
       });
     }
+
+    // Add vote
+    poll.votes.push({
+      user: userId,
+      vendor: vendorId
+    });
 
     await poll.save();
 
     res.json({
       success: true,
-      message: 'Vote submitted successfully',
-      data: {
-        poll
-      }
+      message: 'Vote recorded successfully'
     });
+
   } catch (error) {
-    console.error('Vote in poll error:', error);
+    console.error('Vote on poll error:', error);
     res.status(500).json({
       success: false,
       message: 'Internal server error'
@@ -257,85 +236,12 @@ export const voteInPoll = async (req, res) => {
   }
 };
 
-// Get poll results (for Events Office)
-export const getPollResults = async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    // Only Events Office can see detailed results
-    if (req.user.userType !== 'EventsOffice') {
-      return res.status(403).json({
-        success: false,
-        message: 'Only Events Office can view poll results'
-      });
-    }
-
-    const poll = await VendorPoll.findById(id)
-      .populate('conflictingApplications.application', 'vendor attendees')
-      .populate('conflictingApplications.application.vendor', 'username firstName lastName')
-      .populate('votes.user', 'username firstName lastName userType')
-      .populate('createdBy', 'username firstName lastName');
-
-    if (!poll) {
-      return res.status(404).json({
-        success: false,
-        message: 'Poll not found'
-      });
-    }
-
-    // Count votes for each application
-    const voteCounts = {};
-    poll.conflictingApplications.forEach(ca => {
-      voteCounts[ca.application._id.toString()] = {
-        application: ca.application,
-        vendorName: ca.vendorName,
-        votes: 0,
-        voters: []
-      };
-    });
-
-    poll.votes.forEach(vote => {
-      const appId = vote.selectedApplication.toString();
-      if (voteCounts[appId]) {
-        voteCounts[appId].votes++;
-        voteCounts[appId].voters.push({
-          user: vote.user,
-          votedAt: vote.votedAt
-        });
-      }
-    });
-
-    const results = Object.values(voteCounts).sort((a, b) => b.votes - a.votes);
-
-    res.json({
-      success: true,
-      data: {
-        poll,
-        results,
-        totalVotes: poll.votes.length
-      }
-    });
-  } catch (error) {
-    console.error('Get poll results error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Internal server error'
-    });
-  }
-};
-
-// Close poll and process winner
+// @desc    Close vendor poll
+// @route   POST /api/vendor-polls/:id/close
+// @access  Protected (Events Office)
 export const closePoll = async (req, res) => {
   try {
     const { id } = req.params;
-
-    // Only Events Office can close polls
-    if (req.user.userType !== 'EventsOffice') {
-      return res.status(403).json({
-        success: false,
-        message: 'Only Events Office can close polls'
-      });
-    }
 
     const poll = await VendorPoll.findById(id);
 
@@ -353,81 +259,16 @@ export const closePoll = async (req, res) => {
       });
     }
 
-    // Count votes to determine winner
-    const voteCounts = {};
-    poll.votes.forEach(vote => {
-      const appId = vote.selectedApplication.toString();
-      voteCounts[appId] = (voteCounts[appId] || 0) + 1;
-    });
-
-    if (Object.keys(voteCounts).length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'No votes were cast in this poll'
-      });
-    }
-
-    // Find winning application
-    let maxVotes = 0;
-    let winningApplicationId = null;
-    
-    for (const [appId, votes] of Object.entries(voteCounts)) {
-      if (votes > maxVotes) {
-        maxVotes = votes;
-        winningApplicationId = appId;
-      }
-    }
-
-    // Update poll
     poll.status = 'closed';
-    poll.winningApplication = winningApplicationId;
-    poll.processedAt = new Date();
+    poll.closedAt = new Date();
     await poll.save();
-
-    // Update the winning application status to accepted
-    await PlatformBoothApplication.findByIdAndUpdate(
-      winningApplicationId,
-      { 
-        status: 'accepted',
-        reviewedBy: req.user.id,
-        reviewedAt: new Date()
-      }
-    );
-
-    // Reject other applications
-    const otherApplicationIds = poll.conflictingApplications
-      .map(ca => ca.application.toString())
-      .filter(appId => appId !== winningApplicationId);
-
-    await PlatformBoothApplication.updateMany(
-      { _id: { $in: otherApplicationIds } },
-      { 
-        status: 'rejected',
-        reviewedBy: req.user.id,
-        reviewedAt: new Date(),
-        rejectionReason: 'Lost in vendor selection poll'
-      }
-    );
-
-    // Send notification about poll results
-    await sendNotification({
-      title: 'Vendor Booth Poll Results',
-      message: `The poll "${poll.title}" has been completed. The winning vendor has been selected.`,
-      type: 'poll_result',
-      recipients: ['all'],
-      data: { pollId: poll._id }
-    });
 
     res.json({
       success: true,
       message: 'Poll closed successfully',
-      data: {
-        poll,
-        winningApplicationId,
-        totalVotes: poll.votes.length,
-        winningVotes: maxVotes
-      }
+      data: { poll }
     });
+
   } catch (error) {
     console.error('Close poll error:', error);
     res.status(500).json({
@@ -437,34 +278,105 @@ export const closePoll = async (req, res) => {
   }
 };
 
-// Get all polls (for Events Office)
-export const getAllPolls = async (req, res) => {
+// @desc    Delete vendor poll
+// @route   DELETE /api/vendor-polls/:id
+// @access  Protected (Events Office)
+export const deletePoll = async (req, res) => {
   try {
-    // Only Events Office can view all polls
-    if (req.user.userType !== 'EventsOffice') {
-      return res.status(403).json({
+    const { id } = req.params;
+
+    const poll = await VendorPoll.findByIdAndDelete(id);
+
+    if (!poll) {
+      return res.status(404).json({
         success: false,
-        message: 'Only Events Office can view all polls'
+        message: 'Poll not found'
       });
     }
 
-    const polls = await VendorPoll.find()
-      .populate('conflictingApplications.application', 'vendor attendees startDate endDate')
-      .populate('conflictingApplications.application.vendor', 'username firstName lastName email companyName')
-      .populate('createdBy', 'username firstName lastName')
-      .sort({ createdAt: -1 });
-
     res.json({
       success: true,
-      data: {
-        polls
-      }
+      message: 'Poll deleted successfully'
     });
+
   } catch (error) {
-    console.error('Get all polls error:', error);
+    console.error('Delete poll error:', error);
     res.status(500).json({
       success: false,
       message: 'Internal server error'
     });
   }
 };
+
+// @desc    Get all vendors (for poll creation)
+// @route   GET /api/vendor-polls/vendors/verified
+// @access  Protected (Events Office)
+export const getVerifiedVendors = async (req, res) => {
+  try {
+    // Return all vendors (not just verified) - removed verification filters
+    const vendors = await User.find({
+      userType: 'Vendor',
+      isActive: true,
+      isBlocked: false
+    }).select('companyName email logo');
+
+    res.json({
+      success: true,
+      data: { vendors }
+    });
+
+  } catch (error) {
+    console.error('Get vendors error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error'
+    });
+  }
+};
+
+// @desc    Create poll automatically (internal function, not a route)
+// @access  Internal only - called when two vendors apply for same booth/duration
+export const createPollAutomatically = async (vendor1Id, vendor2Id, boothLocation, startDate, endDate, eventsOfficeId) => {
+  try {
+    // Calculate poll deadline (3 days from now)
+    const pollDeadline = new Date();
+    pollDeadline.setDate(pollDeadline.getDate() + 3);
+
+    // Format dates for poll title
+    const formatDateForTitle = (date) => {
+      return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    };
+
+    // Get vendor names for description
+    const vendor1 = await User.findById(vendor1Id).select('companyName');
+    const vendor2 = await User.findById(vendor2Id).select('companyName');
+
+    if (!vendor1 || !vendor2) {
+      throw new Error('One or both vendors not found');
+    }
+
+    // Create poll with both vendors
+    const poll = await VendorPoll.create({
+      title: `Booth Selection: ${boothLocation} (${formatDateForTitle(startDate)} - ${formatDateForTitle(endDate)})`,
+      description: `Two vendors (${vendor1.companyName} and ${vendor2.companyName}) have applied for the same booth location and time period. Vote to decide which vendor should get the booth.`,
+      duration: {
+        startDate: startDate,
+        endDate: endDate
+      },
+      location: boothLocation,
+      vendors: [vendor1Id, vendor2Id],
+      pollDeadline: pollDeadline,
+      createdBy: eventsOfficeId,
+      status: 'active'
+    });
+
+    await poll.populate('vendors', 'companyName email');
+    await poll.populate('createdBy', 'firstName lastName');
+
+    return poll;
+  } catch (error) {
+    console.error('Create poll automatically error:', error);
+    throw error;
+  }
+};
+

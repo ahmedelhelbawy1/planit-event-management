@@ -68,26 +68,10 @@ const workshopSchema = new mongoose.Schema({
     type: Date,
     required: true
   },
-  accessControl: {
-    isRestricted: {
-      type: Boolean,
-      default: false
-    },
-    allowedUserTypes: [{
-      type: String,
-      enum: ['Student', 'Staff', 'TeacherAssistant', 'Professor', 'Vendor']
-    }]
-  },
-  averageRating: {
-    type: Number,
-    default: 0,
-    min: 0,
-    max: 5
-  },
-  ratingCount: {
-    type: Number,
-    default: 0
-  },
+  userRestrictions: [{
+    type: String,
+    enum: ['Student', 'Staff', 'TeacherAssistant', 'Professor']
+  }],
   registrations: [{
     name: {
       type: String,
@@ -113,16 +97,17 @@ const workshopSchema = new mongoose.Schema({
       type: Date,
       default: Date.now
     },
-    certificateSent: {
-      type: Boolean,
-      default: false
-    },
-    certificateSentAt: {
-      type: Date
-    },
-    certificateFilePath: {
+    paymentMethod: {
       type: String,
-      trim: true
+      enum: ['free', 'stripe', 'wallet'],
+      default: 'free'
+    },
+    amountPaid: {
+      type: Number,
+      default: 0
+    },
+    stripeSessionId: {
+      type: String
     }
   }],
   createdBy: {
@@ -150,7 +135,52 @@ const workshopSchema = new mongoose.Schema({
   isActive: {
     type: Boolean,
     default: true
-  }
+  },
+  ratings: [{
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true
+    },
+    rating: {
+      type: Number,
+      required: true,
+      min: 1,
+      max: 5
+    },
+    ratedAt: {
+      type: Date,
+      default: Date.now
+    }
+  }],
+  comments: [{
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true
+    },
+    text: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 1000
+    },
+    commentedAt: {
+      type: Date,
+      default: Date.now
+    },
+    isDeleted: {
+      type: Boolean,
+      default: false
+    },
+    deletedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User'
+    },
+    deletedAt: {
+      type: Date
+    }
+  }]
 }, {
   timestamps: true
 });
@@ -189,15 +219,18 @@ workshopSchema.methods.hasEnded = function() {
   return new Date() > this.endDateTime;
 };
 
-// Method to check if a user can register for this workshop
-workshopSchema.methods.canUserRegister = function(userType) {
-  // If access is not restricted, all users can register
-  if (!this.accessControl.isRestricted) {
-    return true;
-  }
-  
-  // If restricted, check if user type is in allowed list
-  return this.accessControl.allowedUserTypes.includes(userType);
+// Method to get average rating
+workshopSchema.methods.getAverageRating = function() {
+  if (this.ratings.length === 0) return 0;
+  const sum = this.ratings.reduce((acc, r) => acc + r.rating, 0);
+  return (sum / this.ratings.length).toFixed(1);
+};
+
+// Method to check if user attended the event
+workshopSchema.methods.userAttended = function(userId) {
+  return this.registrations.some(reg => 
+    reg.userId && reg.userId.toString() === userId.toString()
+  );
 };
 
 export default mongoose.model('Workshop', workshopSchema);

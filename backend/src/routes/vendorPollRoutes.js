@@ -1,26 +1,26 @@
 import express from 'express';
+import { authenticate, requireEventsOffice, requireGUCUser } from '../middleware/auth.js';
 import {
-  createVendorPoll,
-  getActivePolls,
-  getPollById,
-  voteInPoll,
-  getPollResults,
+  getVendorPolls,
+  getVendorPoll,
+  voteOnPoll,
   closePoll,
-  getAllPolls
+  deletePoll
 } from '../controllers/vendorPollController.js';
-import { authenticate } from '../middleware/auth.js';
 
 const router = express.Router();
 
-// Public routes (authenticated users)
-router.get('/active', authenticate, getActivePolls);
-router.get('/:id', authenticate, getPollById);
-router.post('/:id/vote', authenticate, voteInPoll);
+// Events Office only routes (specific routes first)
+// Note: Poll creation is disabled - polls are only created automatically when conflicts occur
+router.post('/:id/close', authenticate, requireEventsOffice, closePoll);
+router.delete('/:id', authenticate, requireEventsOffice, deletePoll);
 
-// Events Office only routes
-router.post('/', authenticate, createVendorPoll);
-router.get('/:id/results', authenticate, getPollResults);
-router.post('/:id/close', authenticate, closePoll);
-router.get('/all/admin', authenticate, getAllPolls);
+// Public routes (authenticated users)
+router.get('/', authenticate, getVendorPolls);
+router.get('/:id', authenticate, getVendorPoll);
+
+// Voting route (Student/Staff/TA/Professor only)
+router.post('/:id/vote', authenticate, requireGUCUser, voteOnPoll);
 
 export default router;
+
