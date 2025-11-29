@@ -1,40 +1,12 @@
 import axios from 'axios';
 
+// Create axios instance with base configuration
 const api = axios.create({
   baseURL: 'http://localhost:4000/api',
-  headers: { 'Content-Type': 'application/json' }
+  headers: {
+    'Content-Type': 'application/json',
+  },
 });
-
-api.interceptors.request.use(
-  (config) => {
-    console.log(`API Request: ${config.method?.toUpperCase()} ${config.url} Token: ${config.headers.Authorization ? 'present' : 'missing'}`);
-    console.log('Full request URL:', config.baseURL + config.url);
-    console.log('Request config:', config);
-
-    const token = localStorage.getItem('token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => {
-    console.error('Request error:', error);
-    return Promise.reject(error);
-  }
-);
-
-api.interceptors.response.use(
-  (response) => {
-    console.log('API Response:', response.status, response.config.url);
-    return response;
-  },
-  (error) => {
-    console.log('API Error:', error.response?.status, error.config?.url, error.response?.data);
-    return Promise.reject(error);
-  }
-);
-
-
 
 // API service functions
 export const authAPI = {
@@ -160,28 +132,6 @@ export const authAPI = {
       throw error.response?.data || error.message;
     }
   }
-  ,
-  // Resend verification email
-  resendVerification: async (email) => {
-    try {
-      const response = await api.post('/auth/resend-verification', { email });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  }
-  ,
-  // Upload vendor documents (logo and tax card) - multipart/form-data
-  uploadVendorDocs: async (formData, token) => {
-    try {
-      const response = await api.post('/auth/vendor/upload-docs', formData, {
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' }
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  }
 };
 
 // Health check
@@ -191,6 +141,133 @@ export const healthCheck = async () => {
     return response.data;
   } catch (error) {
     throw error.response?.data || error.message;
+  }
+};
+
+// Reports API functions
+export const loyaltyProgramAPI = {
+  // Apply to loyalty program (Vendor)
+  applyToLoyaltyProgram: async (applicationData, token) => {
+    try {
+      const response = await api.post('/loyalty-program/apply', applicationData, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Get my loyalty status (Vendor)
+  getMyLoyaltyStatus: async (token) => {
+    try {
+      const response = await api.get('/loyalty-program/my-status', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Cancel loyalty program (Vendor)
+  cancelLoyaltyProgram: async (token) => {
+    try {
+      const response = await api.post('/loyalty-program/cancel', {}, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Get all loyalty partners (All Users)
+  getLoyaltyPartners: async (token) => {
+    try {
+      const response = await api.get('/loyalty-program/partners', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Get all applications (Admin/Events Office)
+  getAllLoyaltyApplications: async (status, token) => {
+    try {
+      const params = status ? { status } : {};
+      const response = await api.get('/loyalty-program/applications', {
+        params,
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Approve application (Admin/Events Office)
+  approveLoyaltyApplication: async (id, token) => {
+    try {
+      const response = await api.put(`/loyalty-program/${id}/approve`, {}, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Reject application (Admin/Events Office)
+  rejectLoyaltyApplication: async (id, rejectionReason, token) => {
+    try {
+      const response = await api.put(`/loyalty-program/${id}/reject`, { rejectionReason }, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  }
+};
+
+export const reportsAPI = {
+  // Get attendee report
+  getAttendeeReport: async (filters, token) => {
+    try {
+      const params = new URLSearchParams();
+      if (filters.eventName) params.append('eventName', filters.eventName);
+      if (filters.eventType) params.append('eventType', filters.eventType);
+      if (filters.startDate) params.append('startDate', filters.startDate);
+      if (filters.endDate) params.append('endDate', filters.endDate);
+      
+      const response = await api.get(`/reports/attendees?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Get sales report
+  getSalesReport: async (filters, token) => {
+    try {
+      const params = new URLSearchParams();
+      if (filters.eventType) params.append('eventType', filters.eventType);
+      if (filters.startDate) params.append('startDate', filters.startDate);
+      if (filters.endDate) params.append('endDate', filters.endDate);
+      if (filters.sortOrder) params.append('sortOrder', filters.sortOrder);
+      
+      const response = await api.get(`/reports/sales?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
   }
 };
 
@@ -302,40 +379,6 @@ export const eventAPI = {
     try {
       const config = token ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
       const response = await api.get('/events/workshops', config);
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-
-  getWorkshopParticipants: async (workshopId, token) => {
-    try {
-      const config = token ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
-      const response = await api.get(`/events/workshops/${workshopId}/participants`, config);
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-
-  sendWorkshopCertificate: async (workshopId, registrationId, token) => {
-    try {
-      const response = await api.post(
-        `/events/workshops/${workshopId}/registrations/${registrationId}/certificate`,
-        {},
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-  
-  getCertificateWorkshops: async (token) => {
-    try {
-      const response = await api.get('/events/workshops/certificates', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
       return response.data;
     } catch (error) {
       throw error.response?.data || error.message;
@@ -486,9 +529,10 @@ export const eventAPI = {
       throw error.response?.data || error.message;
     }
   },
-  cancelGymSession: async (id, token) => {
+
+  registerForGymSession: async (id, token) => {
     try {
-      const response = await api.post(`/events/gym-sessions/${id}/cancel`, {}, {
+      const response = await api.post(`/events/gym-sessions/${id}/register`, {}, {
         headers: { Authorization: `Bearer ${token}` }
       });
       return response.data;
@@ -496,9 +540,21 @@ export const eventAPI = {
       throw error.response?.data || error.message;
     }
   },
-  reopenGymSession: async (id, token) => {
+
+  cancelGymSessionRegistration: async (id, token) => {
     try {
-      const response = await api.post(`/events/gym-sessions/${id}/reopen`, {}, {
+      const response = await api.post(`/events/gym-sessions/${id}/cancel-registration`, {}, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  getMyGymRegistrations: async (token) => {
+    try {
+      const response = await api.get('/events/gym-sessions/my-registrations', {
         headers: { Authorization: `Bearer ${token}` }
       });
       return response.data;
@@ -511,52 +567,6 @@ export const eventAPI = {
   getAllEvents: async (token) => {
     try {
       const response = await api.get('/events/all', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-
-  // Favorites
-  addFavorite: async (eventType, id, token) => {
-    try {
-      const response = await api.post(`/events/favorites/${eventType}/${id}`, {}, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-
-  removeFavorite: async (eventType, id, token) => {
-    try {
-      const response = await api.delete(`/events/favorites/${eventType}/${id}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-
-  getFavorites: async (token) => {
-    try {
-      const response = await api.get('/events/favorites', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-
-  // Check favorite status for a specific event
-  getFavoriteStatus: async (eventType, id, token) => {
-    try {
-      const response = await api.get(`/events/favorites/${eventType}/${id}/status`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       return response.data;
@@ -580,26 +590,6 @@ export const eventAPI = {
     try {
       const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
       const response = await api.post(`/events/trips/${id}/register`, registrationData, config);
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-
-  registerForConference: async (id, registrationData, token) => {
-    try {
-      const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
-      const response = await api.post(`/events/conferences/${id}/register`, registrationData, config);
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-
-  registerForGymSession: async (id, registrationData, token) => {
-    try {
-      const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
-      const response = await api.post(`/events/gym-sessions/${id}/register`, registrationData, config);
       return response.data;
     } catch (error) {
       throw error.response?.data || error.message;
@@ -632,17 +622,6 @@ export const eventAPI = {
   getMyBazaarApplications: async (token) => {
     try {
       const response = await api.get('/events/my-bazaar-applications', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-
-  withdrawBazaarApplication: async (bazaarId, token) => {
-    try {
-      const response = await api.delete(`/events/bazaars/${bazaarId}/withdraw`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       return response.data;
@@ -755,168 +734,52 @@ export const eventAPI = {
       throw error.response?.data || error.message;
     }
   },
-  uploadPlatformBoothAttendees: async (applicationId, formData, token) => {
+
+  // Event Management functions (Events Office only)
+  // Get all events for management
+  getEventsForManagement: async (token) => {
     try {
-      const response = await api.post(`/events/platform-booths/${applicationId}/attendees/upload`, formData, {
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' }
+      const response = await api.get('/events/management/all', {
+        headers: { Authorization: `Bearer ${token}` }
       });
       return response.data;
     } catch (error) {
       throw error.response?.data || error.message;
     }
   },
-  
-  // Loyalty partners (GUC loyalty program)
-  getLoyaltyPartners: async (token, page = 1, limit = 10, includeInactive = false) => {
+
+  // Export event registrations
+  exportRegistrations: async (eventType, eventId, token) => {
     try {
-      const params = { page, limit };
-      if (includeInactive) params.includeInactive = true;
-      const response = await api.get('/loyalty/partners', {
+      const response = await api.get(`/events/management/${eventType}/${eventId}/export`, {
         headers: { Authorization: `Bearer ${token}` },
-        params
+        responseType: 'blob'
       });
+      return response;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Update event user restrictions
+  updateEventRestrictions: async (eventType, eventId, userRestrictions, token) => {
+    try {
+      const response = await api.put(`/events/management/${eventType}/${eventId}/restrictions`, 
+        { userRestrictions }, 
+        {
+          headers: { Authorization: `Bearer ${token}` }
+        }
+      );
       return response.data;
     } catch (error) {
       throw error.response?.data || error.message;
     }
   },
 
-  createLoyaltyPartner: async (payload, token) => {
+  // Generate QR code for event
+  generateQRCode: async (eventType, eventId, token) => {
     try {
-      const response = await api.post('/loyalty/partners', payload, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-
-  updateLoyaltyPartner: async (id, payload, token) => {
-    try {
-      const response = await api.put(`/loyalty/partners/${id}`, payload, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-
-  deleteLoyaltyPartner: async (id, token) => {
-    try {
-      const response = await api.delete(`/loyalty/partners/${id}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-  // Vendor apply for loyalty partnership
-  applyForLoyalty: async (payload, token) => {
-    try {
-      const response = await api.post('/loyalty/apply', payload, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-  // Vendor: get my loyalty applications
-  getMyLoyaltyApplications: async (token) => {
-    try {
-      const response = await api.get('/loyalty/my-applications', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-  // EventsOffice/Admin: list applications
-  getLoyaltyApplications: async (status = 'pending', token) => {
-    try {
-      const params = { status };
-      const response = await api.get('/loyalty/applications', {
-        headers: { Authorization: `Bearer ${token}` },
-        params
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-  acceptLoyaltyApplication: async (id, token) => {
-    try {
-      const response = await api.post(`/loyalty/applications/${id}/accept`, {}, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-  rejectLoyaltyApplication: async (id, reason, token) => {
-    try {
-      const response = await api.post(`/loyalty/applications/${id}/reject`, { reason }, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-
-  // Access Control API methods
-  updateWorkshopAccessControl: async (workshopId, accessControlData, token) => {
-    try {
-      const response = await api.put(`/events/workshops/${workshopId}/access-control`, accessControlData, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-
-  updateTripAccessControl: async (tripId, accessControlData, token) => {
-    try {
-      const response = await api.put(`/events/trips/${tripId}/access-control`, accessControlData, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-
-  updateBazaarAccessControl: async (bazaarId, accessControlData, token) => {
-    try {
-      const response = await api.put(`/events/bazaars/${bazaarId}/access-control`, accessControlData, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-
-  updateConferenceAccessControl: async (conferenceId, accessControlData, token) => {
-    try {
-      const response = await api.put(`/events/conferences/${conferenceId}/access-control`, accessControlData, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-
-  updateGymSessionAccessControl: async (gymSessionId, accessControlData, token) => {
-    try {
-      const response = await api.put(`/events/gym-sessions/${gymSessionId}/access-control`, accessControlData, {
+      const response = await api.get(`/events/management/${eventType}/${eventId}/qr-code`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       return response.data;
@@ -950,6 +813,43 @@ export const courtAPI = {
     } catch (error) {
       throw error.response?.data || error.message;
     }
+  },
+
+  // Reserve a court slot
+  reserveCourt: async (courtId, date, startTime, endTime, token) => {
+    try {
+      const response = await api.post('/courts/reserve', 
+        { courtId, date, startTime, endTime },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Get my reservations
+  getMyReservations: async (token) => {
+    try {
+      const response = await api.get('/courts/reservations/my', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Cancel a reservation
+  cancelReservation: async (reservationId, token) => {
+    try {
+      const response = await api.post(`/courts/reservations/${reservationId}/cancel`, {}, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
   }
 };
 
@@ -967,11 +867,163 @@ export const professorAPI = {
   }
 };
 
-// Notifications API
-export const notificationsAPI = {
-  getNotifications: async (token) => {
+// Vendor Documents API functions
+export const vendorApplicationAPI = {
+  // Upload attendee ID for bazaar
+  uploadBazaarAttendeeId: async (bazaarId, attendeeIndex, formData, token) => {
     try {
-      const response = await api.get('/notifications', {
+      const response = await axios.post(
+        `http://localhost:4000/api/vendor/bazaar/${bazaarId}/attendee-id`,
+        formData,
+        {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'multipart/form-data'
+          },
+          params: { attendeeIndex }
+        }
+      );
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Upload attendee ID for booth
+  uploadBoothAttendeeId: async (boothId, attendeeIndex, formData, token) => {
+    try {
+      const response = await axios.post(
+        `http://localhost:4000/api/vendor/booth/${boothId}/attendee-id`,
+        formData,
+        {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'multipart/form-data'
+          },
+          params: { attendeeIndex }
+        }
+      );
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Pay bazaar participation fee
+  payBazaarFee: async (bazaarId, token) => {
+    try {
+      const response = await api.post(
+        `/vendor/bazaar/${bazaarId}/pay`,
+        {},
+        {
+          headers: { Authorization: `Bearer ${token}` }
+        }
+      );
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Verify bazaar payment
+  verifyBazaarPayment: async (sessionId, token) => {
+    try {
+      const response = await api.get(
+        `/vendor/bazaar/verify-payment/${sessionId}`,
+        {
+          headers: { Authorization: `Bearer ${token}` }
+        }
+      );
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Pay booth participation fee
+  payBoothFee: async (boothId, token) => {
+    try {
+      const response = await api.post(
+        `/vendor/booth/${boothId}/pay`,
+        {},
+        {
+          headers: { Authorization: `Bearer ${token}` }
+        }
+      );
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Verify booth payment
+  verifyBoothPayment: async (sessionId, token) => {
+    try {
+      const response = await api.get(
+        `/vendor/booth/verify-payment/${sessionId}`,
+        {
+          headers: { Authorization: `Bearer ${token}` }
+        }
+      );
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Cancel bazaar application
+  cancelBazaarApplication: async (bazaarId, token) => {
+    try {
+      const response = await api.post(
+        `/vendor/bazaar/${bazaarId}/cancel`,
+        {},
+        {
+          headers: { Authorization: `Bearer ${token}` }
+        }
+      );
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Cancel booth application
+  cancelBoothApplication: async (boothId, token) => {
+    try {
+      const response = await api.post(
+        `/vendor/booth/${boothId}/cancel`,
+        {},
+        {
+          headers: { Authorization: `Bearer ${token}` }
+        }
+      );
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  }
+};
+
+export const vendorDocumentsAPI = {
+  // Upload vendor documents (tax card and logo)
+  uploadDocuments: async (formData, token) => {
+    try {
+      const response = await axios.post('http://localhost:4000/api/vendor-documents/upload', formData, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'multipart/form-data'
+        }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Get documents status
+  getDocumentsStatus: async (token) => {
+    try {
+      const response = await api.get('/vendor-documents/status', {
         headers: { Authorization: `Bearer ${token}` }
       });
       return response.data;
@@ -980,9 +1032,57 @@ export const notificationsAPI = {
     }
   },
 
-  markAsRead: async (notificationId, token) => {
+  // Get specific document (returns the file)
+  getDocument: async (documentType, token) => {
     try {
-      const response = await api.put(`/notifications/${notificationId}/read`, {}, {
+      const response = await axios.get(`http://localhost:4000/api/vendor-documents/${documentType}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        responseType: 'blob'
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Get document URL for preview
+  getDocumentUrl: (documentType, token) => {
+    return `http://localhost:4000/api/vendor-documents/${documentType}?token=${token}`;
+  }
+};
+
+// Rating and Comment API functions
+export const ratingCommentAPI = {
+  // Rate an event
+  rateEvent: async (eventType, eventId, rating, token) => {
+    try {
+      const response = await api.post(`/events/${eventType}/${eventId}/rate`, 
+        { rating }, 
+        { headers: { Authorization: `Bearer ${token}` }}
+      );
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Comment on an event
+  commentOnEvent: async (eventType, eventId, text, token) => {
+    try {
+      const response = await api.post(`/events/${eventType}/${eventId}/comment`, 
+        { text }, 
+        { headers: { Authorization: `Bearer ${token}` }}
+      );
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Delete a comment (Admin only)
+  deleteComment: async (eventType, eventId, commentId, token) => {
+    try {
+      const response = await api.delete(`/events/${eventType}/${eventId}/comments/${commentId}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       return response.data;
@@ -992,12 +1092,41 @@ export const notificationsAPI = {
   }
 };
 
-// Vendor Poll API
-export const vendorPollAPI = {
-  // Get active polls
-  getActivePolls: async (token) => {
+// Admin moderation API functions
+export const moderationAPI = {
+  // Block a user
+  blockUser: async (userId, reason, token) => {
     try {
-      const response = await api.get('/vendor-polls/active', {
+      const response = await api.post(`/auth/block/${userId}`, 
+        { reason }, 
+        { headers: { Authorization: `Bearer ${token}` }}
+      );
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Unblock a user
+  unblockUser: async (userId, token) => {
+    try {
+      const response = await api.post(`/auth/unblock/${userId}`, 
+        {}, 
+        { headers: { Authorization: `Bearer ${token}` }}
+      );
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  }
+};
+
+// Favorites API functions
+export const favoritesAPI = {
+  // Get all favorites
+  getFavorites: async (token) => {
+    try {
+      const response = await api.get('/favorites', {
         headers: { Authorization: `Bearer ${token}` }
       });
       return response.data;
@@ -1006,8 +1135,282 @@ export const vendorPollAPI = {
     }
   },
 
-  // Get poll by ID
-  getPollById: async (pollId, token) => {
+  // Add to favorites
+  addToFavorites: async (eventType, eventId, token) => {
+    try {
+      const response = await api.post(`/favorites/${eventType}/${eventId}`, 
+        {}, 
+        { headers: { Authorization: `Bearer ${token}` }}
+      );
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Remove from favorites
+  removeFromFavorites: async (eventType, eventId, token) => {
+    try {
+      const response = await api.delete(`/favorites/${eventType}/${eventId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Check if event is favorited
+  checkFavorite: async (eventType, eventId, token) => {
+    try {
+      const response = await api.get(`/favorites/check/${eventType}/${eventId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  }
+};
+
+// Payment API functions
+export const paymentAPI = {
+  // Create Stripe checkout session
+  createCheckoutSession: async (eventId, eventType, registrationData, token) => {
+    try {
+      const response = await api.post('/payments/create-checkout-session', 
+        { eventId, eventType, registrationData }, 
+        { headers: { Authorization: `Bearer ${token}` }}
+      );
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Pay from wallet
+  payFromWallet: async (eventId, eventType, registrationData, token) => {
+    try {
+      const response = await api.post('/payments/pay-from-wallet', 
+        { eventId, eventType, registrationData }, 
+        { headers: { Authorization: `Bearer ${token}` }}
+      );
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Verify Stripe payment
+  verifyPayment: async (sessionId, token) => {
+    try {
+      const response = await api.get(`/payments/verify-payment/${sessionId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Cancel registration and refund
+  cancelRegistration: async (eventId, eventType, token) => {
+    try {
+      const response = await api.post('/payments/cancel-registration', 
+        { eventId, eventType }, 
+        { headers: { Authorization: `Bearer ${token}` }}
+      );
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Get wallet details
+  getWallet: async (token) => {
+    try {
+      const response = await api.get('/payments/wallet', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Add funds to wallet
+  addFunds: async (amount, token) => {
+    try {
+      const response = await api.post('/payments/add-funds', 
+        { amount }, 
+        { headers: { Authorization: `Bearer ${token}` }}
+      );
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  }
+};
+
+export const notificationAPI = {
+  // Get notifications
+  getNotifications: async (token, unreadOnly = false) => {
+    try {
+      const response = await api.get('/notifications', {
+        params: { unreadOnly: unreadOnly ? 'true' : 'false' },
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Mark notification as read
+  markAsRead: async (notificationId, token) => {
+    try {
+      const response = await api.put(`/notifications/${notificationId}/read`, {}, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Mark all notifications as read
+  markAllAsRead: async (token) => {
+    try {
+      const response = await api.put('/notifications/mark-all-read', {}, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Delete notification
+  deleteNotification: async (notificationId, token) => {
+    try {
+      const response = await api.delete(`/notifications/${notificationId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  }
+};
+
+export const workshopAPI = {
+  // Get workshop participants (professors only)
+  getParticipants: async (workshopId, token) => {
+    try {
+      const response = await api.get(`/events/workshops/${workshopId}/participants`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  }
+};
+
+export const vendorDocumentManagementAPI = {
+  // Get vendor documents list (Admin/Events Office)
+  getVendorDocumentsList: async (vendorId, token) => {
+    try {
+      const response = await api.get(`/vendor-document-management/${vendorId}/list`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Download vendor document (Admin/Events Office)
+  downloadVendorDocument: async (vendorId, documentType, token) => {
+    try {
+      const response = await api.get(`/vendor-document-management/${vendorId}/download/${documentType}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        responseType: 'blob'
+      });
+      return response;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Get bazaar attendee IDs (Admin/Events Office)
+  getBazaarAttendeeIds: async (bazaarId, vendorId, token) => {
+    try {
+      const response = await api.get(`/vendor-document-management/bazaar/${bazaarId}/vendor/${vendorId}/attendee-ids`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Download bazaar attendee ID (Admin/Events Office)
+  downloadBazaarAttendeeId: async (bazaarId, vendorId, attendeeIndex, token) => {
+    try {
+      const response = await api.get(`/vendor-document-management/bazaar/${bazaarId}/vendor/${vendorId}/attendee/${attendeeIndex}/download`, {
+        headers: { Authorization: `Bearer ${token}` },
+        responseType: 'blob'
+      });
+      return response;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Get booth attendee IDs (Admin/Events Office)
+  getBoothAttendeeIds: async (boothId, token) => {
+    try {
+      const response = await api.get(`/vendor-document-management/booth/${boothId}/attendee-ids`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Download booth attendee ID (Admin/Events Office)
+  downloadBoothAttendeeId: async (boothId, attendeeIndex, token) => {
+    try {
+      const response = await api.get(`/vendor-document-management/booth/${boothId}/attendee/${attendeeIndex}/download`, {
+        headers: { Authorization: `Bearer ${token}` },
+        responseType: 'blob'
+      });
+      return response;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  }
+};
+
+// Vendor Poll API
+export const vendorPollAPI = {
+  // Get all polls (optionally filter by status)
+  getPolls: async (status, token) => {
+    try {
+      const url = status ? `/vendor-polls?status=${status}` : '/vendor-polls';
+      const response = await api.get(url, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Get single poll
+  getPoll: async (pollId, token) => {
     try {
       const response = await api.get(`/vendor-polls/${pollId}`, {
         headers: { Authorization: `Bearer ${token}` }
@@ -1018,22 +1421,8 @@ export const vendorPollAPI = {
     }
   },
 
-  // Vote in poll
-  voteInPoll: async (pollId, selectedApplicationId, token) => {
-    try {
-      const response = await api.post(`/vendor-polls/${pollId}/vote`, {
-        selectedApplicationId
-      }, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-
-  // Create vendor poll (Events Office only)
-  createVendorPoll: async (pollData, token) => {
+  // Create poll (Events Office)
+  createPoll: async (pollData, token) => {
     try {
       const response = await api.post('/vendor-polls', pollData, {
         headers: { Authorization: `Bearer ${token}` }
@@ -1044,19 +1433,20 @@ export const vendorPollAPI = {
     }
   },
 
-  // Get poll results (Events Office only)
-  getPollResults: async (pollId, token) => {
+  // Vote on poll (Student/Staff/TA/Professor)
+  vote: async (pollId, vendorId, token) => {
     try {
-      const response = await api.get(`/vendor-polls/${pollId}/results`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const response = await api.post(`/vendor-polls/${pollId}/vote`, 
+        { vendorId },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
       return response.data;
     } catch (error) {
       throw error.response?.data || error.message;
     }
   },
 
-  // Close poll (Events Office only)
+  // Close poll (Events Office)
   closePoll: async (pollId, token) => {
     try {
       const response = await api.post(`/vendor-polls/${pollId}/close`, {}, {
@@ -1068,10 +1458,22 @@ export const vendorPollAPI = {
     }
   },
 
-  // Get all polls (Events Office only)
-  getAllPolls: async (token) => {
+  // Delete poll (Events Office)
+  deletePoll: async (pollId, token) => {
     try {
-      const response = await api.get('/vendor-polls/all/admin', {
+      const response = await api.delete(`/vendor-polls/${pollId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
+  // Get verified vendors for poll creation (Events Office)
+  getVerifiedVendors: async (token) => {
+    try {
+      const response = await api.get('/vendor-polls/vendors/verified', {
         headers: { Authorization: `Bearer ${token}` }
       });
       return response.data;

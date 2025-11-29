@@ -5,9 +5,15 @@
 }
 
 .professor-dashboard .dashboard-header {
-  text-align: center;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   margin-bottom: 30px;
   color: white;
+}
+
+.professor-dashboard .dashboard-header > div:first-child {
+  text-align: left;
 }
 
 .professor-dashboard .dashboard-header h1 {
@@ -19,6 +25,12 @@
 .professor-dashboard .dashboard-header p {
   font-size: 1.1rem;
   opacity: 0.9;
+}
+
+.professor-dashboard .header-actions {
+  display: flex;
+  gap: 16px;
+  align-items: center;
 }
 
 .professor-dashboard .dashboard-tabs {
@@ -242,17 +254,24 @@
   box-shadow: 0 4px 12px rgba(231, 76, 60, 0.3);
 }
 
-/* Favorite heart button */
-.favorite-button {
-  background: none;
+.professor-dashboard .participants-button {
+  background: #27ae60;
+  color: white;
   border: none;
-  font-size: 20px;
-  cursor: pointer;
-  padding: 6px 8px;
+  padding: 10px 24px;
   border-radius: 6px;
-  color: #ff6b81;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
-.favorite-button.favorited {
-  color: #ff2d55;
+
+.professor-dashboard .participants-button:hover {
+  background: #229954;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(39, 174, 96, 0.3);
 }
 

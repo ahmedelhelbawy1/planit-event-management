@@ -1,43 +1,51 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { eventAPI, professorAPI } from '../services/api';
+import React, { useEffect, useState } from 'react';
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardActions,
+  CardContent,
+  Chip,
+  CircularProgress,
+  Grid,
+  Stack,
+  Tab,
+  Tabs,
+  Typography,
+} from '@mui/material';
+import EventAvailableIcon from '@mui/icons-material/EventAvailable';
+import AddCircleOutlineIcon from '@mui/icons-material/AddCircleOutline';
+import HowToVoteIcon from '@mui/icons-material/HowToVote';
+import RedeemIcon from '@mui/icons-material/Redeem';
+import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
+import { eventAPI } from '../services/api';
 import CreateWorkshopForm from './CreateWorkshopForm';
 import EditWorkshopModal from './EditWorkshopModal';
-import WorkshopParticipantsModal from './WorkshopParticipantsModal';
-import './ProfessorDashboard.css';
+import Notifications from './Notifications';
+import WorkshopParticipants from './WorkshopParticipants';
+import LoyaltyPartners from './LoyaltyPartners';
+import VendorPolls from './VendorPolls';
+
+const tabs = [
+  { value: 'my-workshops', label: 'My Workshops', icon: <EventAvailableIcon fontSize="small" /> },
+  { value: 'create-workshop', label: 'Create Workshop', icon: <AddCircleOutlineIcon fontSize="small" /> },
+  { value: 'vendor-polls', label: 'Vendor Polls', icon: <HowToVoteIcon fontSize="small" /> },
+  { value: 'loyalty-partners', label: 'Loyalty Partners', icon: <RedeemIcon fontSize="small" /> },
+];
 
 const ProfessorDashboard = ({ user }) => {
-  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('my-workshops');
   const [workshops, setWorkshops] = useState([]);
-  const [favoritesSet, setFavoritesSet] = useState(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [message, setMessage] = useState({ type: '', text: '' });
   const [editingWorkshop, setEditingWorkshop] = useState(null);
-  const [participantsWorkshop, setParticipantsWorkshop] = useState(null);
+  const [viewingParticipants, setViewingParticipants] = useState(null);
 
   useEffect(() => {
     loadWorkshops();
-    loadFavoritesIfNeeded();
   }, []);
-
-  const loadFavoritesIfNeeded = async () => {
-    try {
-      const token = localStorage.getItem('token');
-      const rawUser = localStorage.getItem('user');
-      if (!token || !rawUser) return;
-      const userObj = JSON.parse(rawUser);
-      const allowed = ['Student', 'Staff', 'TeacherAssistant', 'Professor'];
-      if (!allowed.includes(userObj.userType)) return;
-      const resp = await eventAPI.getFavorites(token);
-      const favs = resp.data.favorites || [];
-      const set = new Set(favs.map(f => `${f.eventType}:${f.event?._id || f.event}`));
-      setFavoritesSet(set);
-    } catch (err) {
-      // ignore
-    }
-  };
 
   const loadWorkshops = async () => {
     try {
@@ -98,231 +106,256 @@ const ProfessorDashboard = ({ user }) => {
 
   const getStatusBadge = (status) => {
     const statusConfig = {
-      pending: { text: 'Pending Review', color: '#f39c12', bgColor: '#fef5e7' },
-      published: { text: 'Published', color: '#27ae60', bgColor: '#eafaf1' },
-      rejected: { text: 'Rejected', color: '#e74c3c', bgColor: '#fadbd8' },
-      needs_edits: { text: 'Needs Edits', color: '#3498db', bgColor: '#ebf5fb' }
+      pending: { text: 'Pending Review', color: 'warning' },
+      published: { text: 'Published', color: 'success' },
+      rejected: { text: 'Rejected', color: 'error' },
+      needs_edits: { text: 'Needs Edits', color: 'info' },
     };
     const config = statusConfig[status] || statusConfig.pending;
-    return (
-      <span style={{
-        backgroundColor: config.bgColor,
-        color: config.color,
-        padding: '4px 12px',
-        borderRadius: '12px',
-        fontSize: '14px',
-        fontWeight: '600'
-      }}>
-        {config.text}
-      </span>
-    );
+    return <Chip label={config.text} color={config.color} variant="outlined" />;
   };
 
   const renderMyWorkshops = () => {
     if (loading) {
-      return <div className="loading">Loading workshops...</div>;
+      return (
+        <Stack alignItems="center" justifyContent="center" py={6}>
+          <CircularProgress />
+          <Typography mt={2}>Loading workshops...</Typography>
+        </Stack>
+      );
     }
 
     if (workshops.length === 0) {
       return (
-        <div className="no-workshops">
-          <h3>No Workshops Yet</h3>
-          <p>You haven't created any workshops yet. Click "Create Workshop" to get started!</p>
-          <button 
-            className="create-button"
+        <Stack spacing={2} alignItems="center" py={6}>
+          <PeopleAltIcon fontSize="large" color="primary" />
+          <Typography variant="h6">No Workshops Yet</Typography>
+          <Typography color="text.secondary" textAlign="center" maxWidth={420}>
+            You haven’t created any workshops yet. Click “Create Workshop” to get started!
+          </Typography>
+          <Button
+            variant="contained"
             onClick={() => setActiveTab('create-workshop')}
+            startIcon={<AddCircleOutlineIcon />}
           >
-            Create Your First Workshop
-          </button>
-        </div>
+            Create your first workshop
+          </Button>
+        </Stack>
       );
     }
 
     return (
-      <div className="workshops-list">
+      <Grid container spacing={3}>
         {workshops.map((workshop) => (
-          <div key={workshop._id} className="workshop-card">
-            <div className="workshop-header">
-              <h3>{workshop.name}</h3>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                {/* View Participants button for professors */}
-                {(() => {
-                  const rawUser = localStorage.getItem('user');
-                  const user = rawUser ? JSON.parse(rawUser) : null;
-                  if (user && user.userType === 'Professor') {
-                    return (
-                      <button 
-                        className="participants-button"
-                        onClick={() => setParticipantsWorkshop(workshop)}
-                        style={{
-                          backgroundColor: '#007bff',
-                          color: 'white',
-                          border: 'none',
-                          padding: '8px 16px',
-                          borderRadius: '6px',
-                          fontSize: '16px',
-                          fontWeight: '600',
-                          cursor: 'pointer',
-                          transition: 'background-color 0.2s ease',
-                          marginRight: '4px'
-                        }}
-                        onMouseOver={(e) => e.target.style.backgroundColor = '#0056b3'}
-                        onMouseOut={(e) => e.target.style.backgroundColor = '#007bff'}
-                        title="View workshop participants"
-                      >
-                        View Participants ({workshop.registrations?.length || 0})
-                      </button>
-                    );
-                  }
-                  return null;
-                })()}
-                
-                {/* Favorite heart for professors/students/etc. */}
-                {(() => {
-                  try {
-                    const rawUser = localStorage.getItem('user');
-                    const user = rawUser ? JSON.parse(rawUser) : null;
-                    const allowed = ['Student', 'Staff', 'TeacherAssistant', 'Professor'];
-                    if (!user || !allowed.includes(user.userType)) return null;
-                    const key = `workshop:${workshop._id}`;
-                    const isFav = favoritesSet.has(key);
-                    return (
-                      <button
-                        className={`favorite-button ${isFav ? 'favorited' : ''}`}
-                        onClick={async () => {
-                          const token = localStorage.getItem('token');
-                          try {
-                            if (!isFav) {
-                              await eventAPI.addFavorite('workshop', workshop._id, token);
-                              setFavoritesSet(prev => new Set(prev).add(key));
-                            } else {
-                              await eventAPI.removeFavorite('workshop', workshop._id, token);
-                              setFavoritesSet(prev => {
-                                const copy = new Set(prev);
-                                copy.delete(key);
-                                return copy;
-                              });
-                            }
-                          } catch (err) {
-                            showMessage('error', err.message || 'Failed to update favorite');
-                          }
-                        }}
-                        title={isFav ? 'Remove from favorites' : 'Add to favorites'}
-                        aria-label={isFav ? 'Remove from favorites' : 'Add to favorites'}
-                      >
-                        {isFav ? '♥' : '♡'}
-                      </button>
-                    );
-                  } catch (err) {
-                    return null;
-                  }
-                })()}
-                
-                {getStatusBadge(workshop.status)}
-              </div>
-            </div>
-            
-            <div className="workshop-details">
-              <div className="detail-row">
-                <strong>Location:</strong> {workshop.location}
-              </div>
-              <div className="detail-row">
-                <strong>Faculty:</strong> {workshop.facultyResponsible}
-              </div>
-              <div className="detail-row">
-                <strong>Start:</strong> {formatDateTime(workshop.startDateTime)}
-              </div>
-              <div className="detail-row">
-                <strong>End:</strong> {formatDateTime(workshop.endDateTime)}
-              </div>
-              <div className="detail-row">
-                <strong>Capacity:</strong> {workshop.capacity} participants
-              </div>
-              <div className="detail-row">
-                <strong>Registration Deadline:</strong> {formatDateTime(workshop.registrationDeadline)}
-              </div>
-              
-              {workshop.eventsOfficeFeedback && (
-                <div className="feedback-section">
-                  <strong>Events Office Feedback:</strong>
-                  <p>{workshop.eventsOfficeFeedback}</p>
-                </div>
-              )}
-              
-              {workshop.reviewedBy && (
-                <div className="detail-row">
-                  <strong>Reviewed by:</strong> {workshop.reviewedBy.username} on {formatDateTime(workshop.reviewedAt)}
-                </div>
-              )}
-            </div>
-
-            {(workshop.status === 'pending' || workshop.status === 'needs_edits' || workshop.status === 'rejected') && (
-              <div className="workshop-actions">
-                {(workshop.status === 'pending' || workshop.status === 'needs_edits') && (
-                  <button 
-                    className="edit-button"
-                    onClick={() => setEditingWorkshop(workshop)}
-                  >
-                    Edit Workshop
-                  </button>
-                )}
-                <button 
-                  className="delete-button"
-                  onClick={() => handleDeleteWorkshop(workshop._id, workshop.name)}
+          <Grid item xs={12} key={workshop._id}>
+            <Card
+              variant="outlined"
+              sx={{
+                borderRadius: 3,
+                borderColor: 'rgba(92,106,196,0.2)',
+              }}
+            >
+              <CardContent>
+                <Stack
+                  direction={{ xs: 'column', md: 'row' }}
+                  justifyContent="space-between"
+                  spacing={2}
+                  alignItems={{ xs: 'flex-start', md: 'center' }}
+                  mb={2}
                 >
-                  Delete Workshop
-                </button>
-              </div>
-            )}
-          </div>
+                  <Box>
+                    <Typography variant="h6">{workshop.name}</Typography>
+                    <Typography color="text.secondary" variant="body2">
+                      {workshop.facultyResponsible}
+                    </Typography>
+                  </Box>
+                  {getStatusBadge(workshop.status)}
+                </Stack>
+
+                <Grid container spacing={2}>
+                  <Grid item xs={12} md={6}>
+                    <Typography variant="body2" color="text.secondary">
+                      Location
+                    </Typography>
+                    <Typography variant="body1">{workshop.location}</Typography>
+                  </Grid>
+                  <Grid item xs={12} md={6}>
+                    <Typography variant="body2" color="text.secondary">
+                      Capacity
+                    </Typography>
+                    <Typography variant="body1">
+                      {workshop.capacity} participants
+                    </Typography>
+                  </Grid>
+                  <Grid item xs={12} md={6}>
+                    <Typography variant="body2" color="text.secondary">
+                      Starts
+                    </Typography>
+                    <Typography variant="body1">
+                      {formatDateTime(workshop.startDateTime)}
+                    </Typography>
+                  </Grid>
+                  <Grid item xs={12} md={6}>
+                    <Typography variant="body2" color="text.secondary">
+                      Ends
+                    </Typography>
+                    <Typography variant="body1">
+                      {formatDateTime(workshop.endDateTime)}
+                    </Typography>
+                  </Grid>
+                  <Grid item xs={12} md={6}>
+                    <Typography variant="body2" color="text.secondary">
+                      Budget
+                    </Typography>
+                    <Typography variant="body1">
+                      {workshop.requiredBudget} EGP ({workshop.fundingSource})
+                    </Typography>
+                  </Grid>
+                  <Grid item xs={12} md={6}>
+                    <Typography variant="body2" color="text.secondary">
+                      Registration deadline
+                    </Typography>
+                    <Typography variant="body1">
+                      {formatDateTime(workshop.registrationDeadline)}
+                    </Typography>
+                  </Grid>
+                </Grid>
+
+                {workshop.eventsOfficeFeedback && (
+                  <Box mt={2}>
+                    <Typography variant="body2" color="text.secondary" gutterBottom>
+                      Events Office Feedback
+                    </Typography>
+                    <Typography variant="body1">{workshop.eventsOfficeFeedback}</Typography>
+                  </Box>
+                )}
+
+                {workshop.reviewedBy && (
+                  <Typography mt={2} variant="body2" color="text.secondary">
+                    Reviewed by {workshop.reviewedBy.username} on {formatDateTime(workshop.reviewedAt)}
+                  </Typography>
+                )}
+              </CardContent>
+              <CardActions sx={{ px: 3, pb: 3, flexWrap: 'wrap', gap: 1 }}>
+                {workshop.status === 'published' && (
+                  <Button
+                    variant="outlined"
+                    startIcon={<PeopleAltIcon />}
+                    onClick={() => setViewingParticipants(workshop)}
+                  >
+                    View participants
+                  </Button>
+                )}
+                {(workshop.status === 'pending' ||
+                  workshop.status === 'needs_edits' ||
+                  workshop.status === 'rejected') && (
+                  <>
+                    {(workshop.status === 'pending' || workshop.status === 'needs_edits') && (
+                      <Button
+                        variant="contained"
+                        color="primary"
+                        onClick={() => setEditingWorkshop(workshop)}
+                      >
+                        Edit workshop
+                      </Button>
+                    )}
+                    <Button
+                      variant="text"
+                      color="error"
+                      onClick={() => handleDeleteWorkshop(workshop._id, workshop.name)}
+                    >
+                      Delete
+                    </Button>
+                  </>
+                )}
+              </CardActions>
+            </Card>
+          </Grid>
         ))}
-      </div>
+      </Grid>
     );
   };
 
   return (
-    <div className="professor-dashboard">
-      <div className="dashboard-header">
-        <h1>Welcome, Professor {user.lastName || user.username}!</h1>
-        <p>Create and manage your workshops</p>
-      </div>
+    <Box>
+      <Stack
+        direction={{ xs: 'column', md: 'row' }}
+        justifyContent="space-between"
+        alignItems={{ xs: 'flex-start', md: 'center' }}
+        gap={2}
+        mb={3}
+      >
+        <Box>
+          <Typography variant="h4">
+            Welcome, Professor {user.lastName || user.username}!
+          </Typography>
+          <Typography color="text.secondary">
+            Create and manage your workshops
+          </Typography>
+        </Box>
+        <Notifications />
+      </Stack>
 
-      {/* Message Display */}
-      {message.text && (
-        <div className={`message ${message.type}`}>
-          {message.text}
-        </div>
+      {error && (
+        <Alert severity="error" sx={{ mb: 3 }}>
+          {error}
+        </Alert>
       )}
 
-      {/* Navigation Tabs */}
-      <div className="dashboard-tabs">
-        <button 
-          className={`tab-button ${activeTab === 'my-workshops' ? 'active' : ''}`}
-          onClick={() => setActiveTab('my-workshops')}
+      {message.text && (
+        <Alert
+          severity={message.type === 'error' ? 'error' : 'success'}
+          onClose={() => setMessage({ type: '', text: '' })}
+          sx={{ mb: 3 }}
         >
-          My Workshops ({workshops.length})
-        </button>
-        <button 
-          className={`tab-button ${activeTab === 'create-workshop' ? 'active' : ''}`}
-          onClick={() => setActiveTab('create-workshop')}
-        >
-          Create Workshop
-        </button>
-        <button
-          className="tab-button"
-          onClick={() => navigate('/certificates')}
-        >
-          Certificates
-        </button>
-      </div>
+          {message.text}
+        </Alert>
+      )}
 
-      {/* Tab Content */}
-      <div className="dashboard-content">
+      <Box
+        sx={{
+          border: '1px solid rgba(92,106,196,0.2)',
+          borderRadius: 3,
+          px: 2,
+          mb: 3,
+          bgcolor: 'background.paper',
+        }}
+      >
+        <Tabs
+          value={activeTab}
+          onChange={(_, value) => setActiveTab(value)}
+          variant="scrollable"
+          scrollButtons="auto"
+        >
+          {tabs.map((tab) => (
+            <Tab
+              key={tab.value}
+              value={tab.value}
+              iconPosition="start"
+              icon={tab.icon}
+              label={
+                tab.value === 'my-workshops'
+                  ? `${tab.label} (${workshops.length})`
+                  : tab.label
+              }
+            />
+          ))}
+        </Tabs>
+      </Box>
+
+      <Box
+        sx={{
+          borderRadius: 3,
+          border: '1px solid rgba(92,106,196,0.2)',
+          bgcolor: 'background.paper',
+          p: { xs: 2, md: 3 },
+        }}
+      >
         {activeTab === 'my-workshops' && renderMyWorkshops()}
-        {activeTab === 'create-workshop' && (
-          <CreateWorkshopForm onSuccess={handleWorkshopCreated} />
-        )}
-      </div>
+        {activeTab === 'create-workshop' && <CreateWorkshopForm onSuccess={handleWorkshopCreated} />}
+        {activeTab === 'vendor-polls' && <VendorPolls user={user} />}
+        {activeTab === 'loyalty-partners' && <LoyaltyPartners user={user} />}
+      </Box>
 
       {/* Edit Workshop Modal */}
       {editingWorkshop && (
@@ -335,14 +368,14 @@ const ProfessorDashboard = ({ user }) => {
       )}
 
       {/* Workshop Participants Modal */}
-      {participantsWorkshop && (
-        <WorkshopParticipantsModal
-          workshop={participantsWorkshop}
-          isOpen={!!participantsWorkshop}
-          onClose={() => setParticipantsWorkshop(null)}
+      {viewingParticipants && (
+        <WorkshopParticipants
+          workshopId={viewingParticipants._id}
+          workshopName={viewingParticipants.name}
+          onClose={() => setViewingParticipants(null)}
         />
       )}
-    </div>
+    </Box>
   );
 };
 

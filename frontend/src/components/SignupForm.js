@@ -1,63 +1,72 @@
 import React, { useState } from 'react';
+import {
+  Alert,
+  Box,
+  Button,
+  Container,
+  Grid,
+  Paper,
+  Stack,
+  Tab,
+  Tabs,
+  TextField,
+  Typography,
+  InputAdornment,
+  IconButton,
+} from '@mui/material';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { authAPI } from '../services/api';
-import './SignupForm.css';
+import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
+import EmailOutlinedIcon from '@mui/icons-material/EmailOutlined';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
+import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
+import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
+import Visibility from '@mui/icons-material/Visibility';
+import VisibilityOff from '@mui/icons-material/VisibilityOff';
+import HowToRegIcon from '@mui/icons-material/HowToReg';
+
+const initialFormState = {
+  username: '',
+  email: '',
+  password: '',
+  confirmPassword: '',
+  firstName: '',
+  lastName: '',
+  gucId: '',
+  companyName: '',
+};
 
 const SignupForm = () => {
-  const [activeTab, setActiveTab] = useState('guc'); // 'guc' or 'vendor'
-  const [formData, setFormData] = useState({
-    username: '',
-    email: '',
-    password: '',
-    confirmPassword: '',
-    firstName: '',
-    lastName: '',
-    gucId: '',
-    companyName: ''
-  });
+  const navigate = useNavigate();
+  const [activeTab, setActiveTab] = useState('guc');
+  const [formData, setFormData] = useState(initialFormState);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
   const [errors, setErrors] = useState({});
-  const [lastSignedUpEmail, setLastSignedUpEmail] = useState('');
-  const [resendStatus, setResendStatus] = useState({ sending: false, message: '', success: null });
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  // Handle input changes
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({
+  const handleInputChange = (event) => {
+    const { name, value } = event.target;
+    setFormData((prev) => ({
       ...prev,
-      [name]: value
+      [name]: value,
     }));
-    // Clear error when user starts typing
     if (errors[name]) {
-      setErrors(prev => ({
-        ...prev,
-        [name]: ''
-      }));
+      setErrors((prev) => ({ ...prev, [name]: '' }));
     }
   };
 
-  // Handle tab change
-  const handleTabChange = (tab) => {
-    setActiveTab(tab);
-    setFormData({
-      username: '',
-      email: '',
-      password: '',
-      confirmPassword: '',
-      firstName: '',
-      lastName: '',
-      gucId: '',
-      companyName: ''
-    });
+  const handleTabChange = (_, value) => {
+    setActiveTab(value);
+    setFormData(initialFormState);
     setErrors({});
     setMessage({ type: '', text: '' });
   };
 
-  // Validate form
   const validateForm = () => {
     const newErrors = {};
 
-    // Username validation
     if (!formData.username) {
       newErrors.username = 'Username is required';
     } else if (formData.username.length < 3) {
@@ -66,32 +75,24 @@ const SignupForm = () => {
       newErrors.username = 'Username must not exceed 30 characters';
     }
 
-    // Email validation
     if (!formData.email) {
       newErrors.email = 'Email is required';
     } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
       newErrors.email = 'Email is invalid';
-    } else if (activeTab === 'guc' && !formData.email.endsWith('@guc.edu.eg') && !formData.email.endsWith('@student.guc.edu.eg')) {
-      newErrors.email = 'GUC users must use @guc.edu.eg or @student.guc.edu.eg email';
-    } else if (activeTab === 'vendor' && (formData.email.endsWith('@guc.edu.eg') || formData.email.endsWith('@student.guc.edu.eg'))) {
-      newErrors.email = 'Vendors cannot use GUC email';
     }
 
-    // Password validation
     if (!formData.password) {
       newErrors.password = 'Password is required';
     } else if (formData.password.length < 6) {
       newErrors.password = 'Password must be at least 6 characters long';
     }
 
-    // Confirm password validation
     if (!formData.confirmPassword) {
       newErrors.confirmPassword = 'Please confirm your password';
     } else if (formData.password !== formData.confirmPassword) {
       newErrors.confirmPassword = 'Passwords do not match';
     }
 
-    // GUC-specific validations
     if (activeTab === 'guc') {
       if (!formData.firstName) {
         newErrors.firstName = 'First name is required';
@@ -112,7 +113,6 @@ const SignupForm = () => {
       }
     }
 
-    // Vendor-specific validations
     if (activeTab === 'vendor') {
       if (!formData.companyName) {
         newErrors.companyName = 'Company name is required';
@@ -125,10 +125,8 @@ const SignupForm = () => {
     return Object.keys(newErrors).length === 0;
   };
 
-  // Handle form submission
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    
+  const handleSubmit = async (event) => {
+    event.preventDefault();
     if (!validateForm()) {
       return;
     }
@@ -138,7 +136,6 @@ const SignupForm = () => {
 
     try {
       let response;
-      
       if (activeTab === 'guc') {
         response = await authAPI.signupGUCUser({
           username: formData.username,
@@ -146,279 +143,367 @@ const SignupForm = () => {
           password: formData.password,
           firstName: formData.firstName,
           lastName: formData.lastName,
-          gucId: formData.gucId
+          gucId: formData.gucId,
         });
       } else {
         response = await authAPI.signupVendor({
           username: formData.username,
           email: formData.email,
           password: formData.password,
-          companyName: formData.companyName
+          companyName: formData.companyName,
         });
       }
 
-      setMessage({ 
-        type: 'success', 
+      setMessage({
+        type: 'success',
         text: response.data.message,
       });
-
-      // remember the email used so user can resend verification if needed
-      if (activeTab === 'guc') setLastSignedUpEmail(formData.email || '');
-
-      // Reset form
-      setFormData({
-        username: '',
-        email: '',
-        password: '',
-        confirmPassword: '',
-        firstName: '',
-        lastName: '',
-        gucId: '',
-        companyName: ''
-      });
-
-
+      setFormData(initialFormState);
+      
+      // Redirect to login after 2 seconds
+      setTimeout(() => {
+        navigate('/login');
+      }, 2000);
     } catch (error) {
-      const errorMessage = error.response?.data?.message || 'Registration failed. Please try again.';
+      const errorMessage =
+        error.response?.data?.message || 'Registration failed. Please try again.';
       setMessage({ type: 'error', text: errorMessage });
     } finally {
       setLoading(false);
     }
   };
 
-    const handleResendFromSignup = async () => {
-      const email = lastSignedUpEmail;
-      if (!email) return;
-      setResendStatus({ sending: true, message: '', success: null });
-      try {
-        const resp = await authAPI.resendVerification(email);
-        setResendStatus({ sending: false, message: resp.message || 'Verification email resent', success: true });
-      } catch (err) {
-        const msg = err?.message || (typeof err === 'string' ? err : 'Failed to resend verification');
-        setResendStatus({ sending: false, message: msg, success: false });
-      }
-    };
+  const renderTextField = (props) => (
+    <TextField
+      {...props}
+      fullWidth
+      value={formData[props.name]}
+      onChange={handleInputChange}
+      error={Boolean(errors[props.name])}
+      helperText={errors[props.name]}
+    />
+  );
 
   return (
-    <div className="signup-container">
-      <div className="signup-form">
-        <h2>Create Account</h2>
-        
-        {/* Tab Navigation */}
-        <div className="tab-navigation">
-          <button 
-            className={`tab-button ${activeTab === 'guc' ? 'active' : ''}`}
-            onClick={() => handleTabChange('guc')}
-          >
-            GUC User
-          </button>
-          <button 
-            className={`tab-button ${activeTab === 'vendor' ? 'active' : ''}`}
-            onClick={() => handleTabChange('vendor')}
-          >
-            Vendor
-          </button>
-        </div>
+    <Container maxWidth="md" sx={{ py: 8 }}>
+      <Paper
+        elevation={0}
+        sx={{
+          p: { xs: 4, md: 5 },
+          borderRadius: 3,
+          border: '1px solid',
+          borderColor: 'divider',
+          boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06)',
+        }}
+      >
+        <Stack spacing={4}>
+          {/* Header */}
+          <Box textAlign="center">
+            <Box
+              sx={{
+                width: 72,
+                height: 72,
+                borderRadius: '16px',
+                background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                margin: '0 auto 20px',
+                boxShadow: '0 10px 25px rgba(99,102,241,0.3)',
+              }}
+            >
+              <HowToRegIcon sx={{ fontSize: 36, color: 'white' }} />
+            </Box>
+            <Typography
+              variant="h4"
+              gutterBottom
+              sx={{
+                fontWeight: 700,
+                color: 'text.primary',
+              }}
+            >
+              Create Your Account
+            </Typography>
+            <Typography variant="body1" color="text.secondary">
+              Join the Planit community today
+            </Typography>
+          </Box>
 
-        {/* Tab Content */}
-        <div className="tab-content">
-          {activeTab === 'guc' && (
-            <div className="guc-signup">
-              <p className="signup-info">
-                Register as a GUC community member. Your role will be assigned by an administrator after review.
-              </p>
-            </div>
-          )}
-          
-          {activeTab === 'vendor' && (
-            <div className="vendor-signup">
-              <p className="signup-info">
-                Register as a vendor to provide services to the GUC community.
-              </p>
-            </div>
-          )}
-        </div>
-
-        {/* Message Display */}
-        {message.text && (
-          <div className={`message ${message.type}`}>
-            {message.text}
-
-            {message.type === 'success' && activeTab === 'guc' && lastSignedUpEmail && (
-              <div style={{ marginTop: 12 }}>
-                <p style={{ margin: '8px 0', fontSize: 14 }}>Didn't receive the verification email?</p>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', maxWidth: 480 }}>
-                  <button type="button" className="submit-button" onClick={handleResendFromSignup} disabled={resendStatus.sending}>
-                    {resendStatus.sending ? 'Resending...' : 'Resend Verification Email'}
-                  </button>
-                  {resendStatus.message && (
-                    <div style={{ marginLeft: 8 }} className={`message ${resendStatus.success ? 'success' : 'error'}`}>
-                      {resendStatus.message}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Form */}
-        <form onSubmit={handleSubmit}>
-          {/* Username */}
-          <div className="form-group">
-            <label htmlFor="username">Username *</label>
-            <input
-              type="text"
-              id="username"
-              name="username"
-              value={formData.username}
-              onChange={handleInputChange}
-              className={errors.username ? 'error' : ''}
-              placeholder="Enter your username"
-              required
-            />
-            {errors.username && <span className="error-text">{errors.username}</span>}
-          </div>
-
-          {/* Email */}
-          <div className="form-group">
-            <label htmlFor="email">Email *</label>
-            <input
-              type="email"
-              id="email"
-              name="email"
-              value={formData.email}
-              onChange={handleInputChange}
-              className={errors.email ? 'error' : ''}
-              placeholder={activeTab === 'vendor' ? 'company@example.com' : 'name@student.guc.edu.eg'}
-              required
-            />
-            {errors.email && <span className="error-text">{errors.email}</span>}
-          </div>
-
-          {/* Password */}
-          <div className="form-group">
-            <label htmlFor="password">Password *</label>
-            <input
-              type="password"
-              id="password"
-              name="password"
-              value={formData.password}
-              onChange={handleInputChange}
-              className={errors.password ? 'error' : ''}
-              placeholder="Enter your password"
-              required
-            />
-            {errors.password && <span className="error-text">{errors.password}</span>}
-          </div>
-
-          {/* Confirm Password */}
-          <div className="form-group">
-            <label htmlFor="confirmPassword">Confirm Password *</label>
-            <input
-              type="password"
-              id="confirmPassword"
-              name="confirmPassword"
-              value={formData.confirmPassword}
-              onChange={handleInputChange}
-              className={errors.confirmPassword ? 'error' : ''}
-              placeholder="Confirm your password"
-              required
-            />
-            {errors.confirmPassword && <span className="error-text">{errors.confirmPassword}</span>}
-          </div>
-
-          {/* GUC-specific fields */}
-          {activeTab === 'guc' && (
-            <>
-              <div className="form-group">
-                <label htmlFor="firstName">First Name *</label>
-                <input
-                  type="text"
-                  id="firstName"
-                  name="firstName"
-                  value={formData.firstName}
-                  onChange={handleInputChange}
-                  className={errors.firstName ? 'error' : ''}
-                  placeholder="Enter your first name"
-                  required
-                />
-                {errors.firstName && <span className="error-text">{errors.firstName}</span>}
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="lastName">Last Name *</label>
-                <input
-                  type="text"
-                  id="lastName"
-                  name="lastName"
-                  value={formData.lastName}
-                  onChange={handleInputChange}
-                  className={errors.lastName ? 'error' : ''}
-                  placeholder="Enter your last name"
-                  required
-                />
-                {errors.lastName && <span className="error-text">{errors.lastName}</span>}
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="gucId">GUC ID *</label>
-                <input
-                  type="text"
-                  id="gucId"
-                  name="gucId"
-                  value={formData.gucId}
-                  onChange={handleInputChange}
-                  className={errors.gucId ? 'error' : ''}
-                  placeholder="Enter your GUC ID"
-                  required
-                />
-                {errors.gucId && <span className="error-text">{errors.gucId}</span>}
-              </div>
-            </>
-          )}
-
-          {/* Vendor-specific fields */}
-          {activeTab === 'vendor' && (
-            <div className="form-group">
-              <label htmlFor="companyName">Company Name *</label>
-              <input
-                type="text"
-                id="companyName"
-                name="companyName"
-                value={formData.companyName}
-                onChange={handleInputChange}
-                className={errors.companyName ? 'error' : ''}
-                placeholder="Enter your company name"
-                required
+          {/* Tabs */}
+          <Box>
+            <Tabs
+              value={activeTab}
+              onChange={handleTabChange}
+              centered
+              sx={{
+                '& .MuiTabs-indicator': {
+                  height: 3,
+                  borderRadius: '3px 3px 0 0',
+                },
+                '& .MuiTab-root': {
+                  textTransform: 'none',
+                  fontSize: '1rem',
+                  fontWeight: 600,
+                  minWidth: 150,
+                  color: 'text.secondary',
+                  '&.Mui-selected': {
+                    color: 'primary.main',
+                  },
+                },
+              }}
+            >
+              <Tab
+                value="guc"
+                label={
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <BadgeOutlinedIcon fontSize="small" />
+                    <span>GUC User</span>
+                  </Stack>
+                }
               />
-              {errors.companyName && <span className="error-text">{errors.companyName}</span>}
-            </div>
-          )}
+              <Tab
+                value="vendor"
+                label={
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <BusinessOutlinedIcon fontSize="small" />
+                    <span>Vendor</span>
+                  </Stack>
+                }
+              />
+            </Tabs>
+          </Box>
 
-          {/* Submit Button */}
-          <button 
-            type="submit" 
-            className="submit-button"
-            disabled={loading}
+          {/* Tab Description */}
+          <Alert
+            severity="info"
+            sx={{
+              borderRadius: 2,
+              backgroundColor: '#eff6ff',
+              color: '#1e40af',
+              '& .MuiAlert-icon': {
+                color: '#3b82f6',
+              },
+            }}
           >
-            {loading ? 'Creating Account...' : 'Create Account'}
-          </button>
-        </form>
+            {activeTab === 'guc' ? (
+              <>
+                <strong>GUC Community Member</strong>
+                <br />
+                Register as a member of the GUC community. Administrators will review your profile and
+                assign the appropriate role.
+              </>
+            ) : (
+              <>
+                <strong>Vendor Partner</strong>
+                <br />
+                Register as a vendor to offer services, reserve booths, and participate in campus events.
+              </>
+            )}
+          </Alert>
 
-        {/* Additional Info */}
-        <div className="signup-footer">
-          <p>
-            Already have an account? <a href="/login">Sign in here</a>
-          </p>
-          {activeTab === 'guc' && (
-            <p className="admin-note">
-              <strong>Note:</strong> Your account will be reviewed by an administrator who will assign your appropriate role (Student, Staff, Teaching Assistant, or Professor).
-            </p>
+          {/* Message Alert */}
+          {message.text && (
+            <Alert
+              severity={message.type === 'error' ? 'error' : 'success'}
+              sx={{ borderRadius: 2 }}
+            >
+              {message.text}
+            </Alert>
           )}
-        </div>
-      </div>
-    </div>
+
+          {/* Form */}
+          <Box component="form" onSubmit={handleSubmit}>
+            <Stack spacing={3}>
+              {/* Username & Email */}
+              <Grid container spacing={2}>
+                <Grid item xs={12} md={6}>
+                  {renderTextField({
+                    label: 'Username',
+                    name: 'username',
+                    placeholder: 'Choose a username',
+                    required: true,
+                    InputProps: {
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <PersonOutlineIcon sx={{ color: 'text.secondary' }} />
+                        </InputAdornment>
+                      ),
+                    },
+                  })}
+                </Grid>
+                <Grid item xs={12} md={6}>
+                  {renderTextField({
+                    label: 'Email',
+                    name: 'email',
+                    type: 'email',
+                    placeholder: 'you@example.com',
+                    required: true,
+                    InputProps: {
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <EmailOutlinedIcon sx={{ color: 'text.secondary' }} />
+                        </InputAdornment>
+                      ),
+                    },
+                  })}
+                </Grid>
+              </Grid>
+
+              {/* Password Fields */}
+              <Grid container spacing={2}>
+                <Grid item xs={12} md={6}>
+                  {renderTextField({
+                    label: 'Password',
+                    name: 'password',
+                    type: showPassword ? 'text' : 'password',
+                    required: true,
+                    InputProps: {
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <LockOutlinedIcon sx={{ color: 'text.secondary' }} />
+                        </InputAdornment>
+                      ),
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <IconButton
+                            onClick={() => setShowPassword(!showPassword)}
+                            edge="end"
+                            size="small"
+                          >
+                            {showPassword ? <VisibilityOff /> : <Visibility />}
+                          </IconButton>
+                        </InputAdornment>
+                      ),
+                    },
+                  })}
+                </Grid>
+                <Grid item xs={12} md={6}>
+                  {renderTextField({
+                    label: 'Confirm Password',
+                    name: 'confirmPassword',
+                    type: showConfirmPassword ? 'text' : 'password',
+                    required: true,
+                    InputProps: {
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <LockOutlinedIcon sx={{ color: 'text.secondary' }} />
+                        </InputAdornment>
+                      ),
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <IconButton
+                            onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                            edge="end"
+                            size="small"
+                          >
+                            {showConfirmPassword ? <VisibilityOff /> : <Visibility />}
+                          </IconButton>
+                        </InputAdornment>
+                      ),
+                    },
+                  })}
+                </Grid>
+              </Grid>
+
+              {/* GUC User Fields */}
+              {activeTab === 'guc' && (
+                <Grid container spacing={2}>
+                  <Grid item xs={12} md={6}>
+                    {renderTextField({
+                      label: 'First Name',
+                      name: 'firstName',
+                      required: true,
+                    })}
+                  </Grid>
+                  <Grid item xs={12} md={6}>
+                    {renderTextField({
+                      label: 'Last Name',
+                      name: 'lastName',
+                      required: true,
+                    })}
+                  </Grid>
+                  <Grid item xs={12}>
+                    {renderTextField({
+                      label: 'GUC ID',
+                      name: 'gucId',
+                      placeholder: 'e.g. 51-XXXXX',
+                      required: true,
+                      InputProps: {
+                        startAdornment: (
+                          <InputAdornment position="start">
+                            <BadgeOutlinedIcon sx={{ color: 'text.secondary' }} />
+                          </InputAdornment>
+                        ),
+                      },
+                    })}
+                  </Grid>
+                </Grid>
+              )}
+
+              {/* Vendor Fields */}
+              {activeTab === 'vendor' && (
+                <Grid container spacing={2}>
+                  <Grid item xs={12}>
+                    {renderTextField({
+                      label: 'Company Name',
+                      name: 'companyName',
+                      placeholder: 'Your company name',
+                      required: true,
+                      InputProps: {
+                        startAdornment: (
+                          <InputAdornment position="start">
+                            <BusinessOutlinedIcon sx={{ color: 'text.secondary' }} />
+                          </InputAdornment>
+                        ),
+                      },
+                    })}
+                  </Grid>
+                </Grid>
+              )}
+
+              <Button
+                type="submit"
+                variant="contained"
+                size="large"
+                disabled={loading}
+                fullWidth
+                sx={{
+                  py: 1.5,
+                  fontSize: '1rem',
+                  fontWeight: 600,
+                  mt: 1,
+                }}
+              >
+                {loading ? 'Creating account...' : 'Create Account'}
+              </Button>
+            </Stack>
+          </Box>
+
+          {/* Footer */}
+          <Box textAlign="center">
+            <Typography variant="body2" color="text.secondary">
+              Already have an account?{' '}
+              <Button
+                component={RouterLink}
+                to="/login"
+                variant="text"
+                sx={{
+                  fontWeight: 600,
+                  p: 0,
+                  minWidth: 'auto',
+                  '&:hover': {
+                    backgroundColor: 'transparent',
+                    textDecoration: 'underline',
+                  },
+                }}
+              >
+                Sign in here
+              </Button>
+            </Typography>
+          </Box>
+        </Stack>
+      </Paper>
+    </Container>
   );
 };
 

@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { eventAPI } from '../services/api';
+import { eventAPI, favoritesAPI, paymentAPI } from '../services/api';
 import GymCalendar from './GymCalendar';
 import BazaarDetailsModal from './BazaarDetailsModal';
-import WorkshopDetailsModal from './WorkshopDetailsModal';
-import TripDetailsModal from './TripDetailsModal';
 import BoothDetailsModal from './BoothDetailsModal';
 import CourtsView from './CourtsView';
+import MyRegistrations from './MyRegistrations';
+import Notifications from './Notifications';
+import LoyaltyPartners from './LoyaltyPartners';
+import VendorPolls from './VendorPolls';
 import './UserDashboard.css';
 
 const UserDashboard = ({ user }) => {
@@ -16,13 +18,11 @@ const UserDashboard = ({ user }) => {
   });
   const [platformBooths, setPlatformBooths] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [favoritesSet, setFavoritesSet] = useState(new Set());
-  const [activeTab, setActiveTab] = useState('bazaars');
+  // High-level dashboard sections (events, registrations, favorites, etc.)
+  const [activeTab, setActiveTab] = useState('events');
   const [searchTerm, setSearchTerm] = useState('');
   const [eventTypeFilter, setEventTypeFilter] = useState('all');
-  const [filterProfessor, setFilterProfessor] = useState('');
-  const [filterLocation, setFilterLocation] = useState('');
-  const [filterDate, setFilterDate] = useState('');
+  const [sortBy, setSortBy] = useState('date-desc');
   const [registeringFor, setRegisteringFor] = useState(null); // { event, type }
   const [registrationData, setRegistrationData] = useState({
     name: '',
@@ -32,41 +32,33 @@ const UserDashboard = ({ user }) => {
   const [registeringLoading, setRegisteringLoading] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
   const [selectedBazaar, setSelectedBazaar] = useState(null);
-  const [selectedWorkshop, setSelectedWorkshop] = useState(null);
-  const [selectedTrip, setSelectedTrip] = useState(null);
   const [selectedBooth, setSelectedBooth] = useState(null);
-  const [sortDirection, setSortDirection] = useState('asc'); // 'asc' = soonest first
+  const [favorites, setFavorites] = useState({
+    bazaars: [],
+    trips: [],
+    workshops: [],
+    conferences: []
+  });
+  const [favoritesLoading, setFavoritesLoading] = useState(false);
+  const [favoriteIds, setFavoriteIds] = useState(new Set());
+  const [wallet, setWallet] = useState({ balance: 0, transactions: [] });
+  const [walletLoading, setWalletLoading] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState('stripe'); // 'stripe' or 'wallet'
 
   useEffect(() => {
     loadPublicEvents();
     loadPlatformBooths();
-    // Pre-fill user data if logged in
     if (user) {
+      loadFavorites();
+      loadWallet();
+      // Pre-fill user data if logged in
       setRegistrationData({
         name: `${user.firstName || ''} ${user.lastName || ''}`.trim(),
         email: user.email || '',
         studentStaffId: user.username || ''
       });
     }
-    loadFavoritesIfNeeded();
   }, [user]);
-
-  const loadFavoritesIfNeeded = async () => {
-    try {
-      const token = localStorage.getItem('token');
-      const rawUser = localStorage.getItem('user');
-      if (!token || !rawUser) return;
-      const userObj = JSON.parse(rawUser);
-      const allowed = ['Student', 'Staff', 'TeacherAssistant', 'Professor'];
-      if (!allowed.includes(userObj.userType)) return;
-      const resp = await eventAPI.getFavorites(token);
-      const favs = resp.data.favorites || [];
-      const set = new Set(favs.map(f => `${f.eventType}:${f.event?._id || f.event}`));
-      setFavoritesSet(set);
-    } catch (err) {
-      // ignore errors silently
-    }
-  };
 
   const loadPublicEvents = async () => {
     try {
@@ -76,7 +68,18 @@ const UserDashboard = ({ user }) => {
       if (token) {
         try {
           const response = await eventAPI.getAllEvents(token);
-          setEvents(response.data);
+          
+          // Filter out past/archived events (only show upcoming/ongoing events)
+          const now = new Date();
+          const filteredData = {
+            bazaars: (response.data.bazaars || []).filter(event => new Date(event.endDateTime) >= now),
+            trips: (response.data.trips || []).filter(event => new Date(event.endDateTime) >= now),
+            workshops: (response.data.workshops || []).filter(event => new Date(event.endDateTime) >= now),
+            conferences: (response.data.conferences || []).filter(event => new Date(event.endDateTime) >= now),
+            gymSessions: (response.data.gymSessions || []).filter(event => new Date(event.endDateTime) >= now)
+          };
+          
+          setEvents(filteredData);
         } catch (error) {
           // If user doesn't have access to events API, set empty events
           setEvents({ bazaars: [], trips: [], workshops: [] });
@@ -96,6 +99,95 @@ const UserDashboard = ({ user }) => {
     } catch (error) {
       console.error('Error loading platform booths:', error);
       setPlatformBooths([]);
+    }
+  };
+
+  const loadFavorites = async () => {
+    try {
+      setFavoritesLoading(true);
+      const token = localStorage.getItem('token');
+      if (token) {
+        const response = await favoritesAPI.getFavorites(token);
+        console.log('Favorites response:', response);
+        console.log('Favorites data:', response.data);
+        
+        // Filter out past/archived events from favorites (only show upcoming/ongoing)
+        const now = new Date();
+        const filteredFavorites = {};
+        
+        Object.keys(response.data).forEach(key => {
+          filteredFavorites[key] = (response.data[key] || []).filter(event => {
+            return event && new Date(event.endDateTime) >= now;
+          });
+        });
+        
+        setFavorites(filteredFavorites);
+        
+        // Create a Set of favorite IDs for quick lookup
+        const ids = new Set();
+        Object.values(filteredFavorites).flat().forEach(event => {
+          console.log('Adding to favoriteIds:', event._id);
+          ids.add(event._id);
+        });
+        console.log('Final favoriteIds Set:', ids);
+        setFavoriteIds(ids);
+      }
+    } catch (error) {
+      console.error('Error loading favorites:', error);
+    } finally {
+      setFavoritesLoading(false);
+    }
+  };
+
+  const loadWallet = async () => {
+    try {
+      setWalletLoading(true);
+      const token = localStorage.getItem('token');
+      if (token) {
+        const response = await paymentAPI.getWallet(token);
+        if (response.success) {
+          setWallet(response.data);
+        }
+      }
+    } catch (error) {
+      console.error('Error loading wallet:', error);
+    } finally {
+      setWalletLoading(false);
+    }
+  };
+
+  const handleToggleFavorite = async (eventType, eventId) => {
+    try {
+      const token = localStorage.getItem('token');
+      if (!token) {
+        setMessage({ type: 'error', text: 'Please login to save favorites' });
+        setTimeout(() => setMessage({ type: '', text: '' }), 3000);
+        return;
+      }
+
+      console.log('Toggle favorite - eventType:', eventType, 'eventId:', eventId);
+      console.log('Current favoriteIds:', favoriteIds);
+      const isFavorited = favoriteIds.has(eventId);
+      console.log('Is currently favorited:', isFavorited);
+      
+      if (isFavorited) {
+        console.log('Removing from favorites...');
+        await favoritesAPI.removeFromFavorites(eventType, eventId, token);
+        setMessage({ type: 'success', text: 'Removed from favorites' });
+      } else {
+        console.log('Adding to favorites...');
+        await favoritesAPI.addToFavorites(eventType, eventId, token);
+        setMessage({ type: 'success', text: 'Added to favorites' });
+      }
+      
+      // Reload favorites
+      console.log('Reloading favorites...');
+      await loadFavorites();
+      setTimeout(() => setMessage({ type: '', text: '' }), 2000);
+    } catch (error) {
+      console.error('Toggle favorite error:', error);
+      setMessage({ type: 'error', text: error.message || 'Failed to update favorites' });
+      setTimeout(() => setMessage({ type: '', text: '' }), 3000);
     }
   };
 
@@ -126,9 +218,9 @@ const UserDashboard = ({ user }) => {
     }
   };
 
-  // Filter events based on search term and event type
+  // Filter and sort events based on search term, event type, and sort order
   const filterEvents = (eventList, eventType) => {
-    return eventList.filter(event => {
+    let filtered = eventList.filter(event => {
       // Check if event type matches filter
       if (eventTypeFilter !== 'all' && eventType !== eventTypeFilter) {
         return false;
@@ -174,73 +266,19 @@ const UserDashboard = ({ user }) => {
 
       return false;
     });
-  };
 
-  // Enhanced filter wrapper that applies additional explicit filters
-  const applyFilters = (list, type) => {
-    let out = filterEvents(list, type);
-
-    if (filterLocation && filterLocation.trim()) {
-      const loc = filterLocation.toLowerCase();
-      out = out.filter(ev => (ev.location || '').toLowerCase().includes(loc));
+    // Sort the filtered events
+    if (sortBy === 'date-asc') {
+      filtered.sort((a, b) => new Date(a.startDateTime) - new Date(b.startDateTime));
+    } else if (sortBy === 'date-desc') {
+      filtered.sort((a, b) => new Date(b.startDateTime) - new Date(a.startDateTime));
+    } else if (sortBy === 'name-asc') {
+      filtered.sort((a, b) => a.name.localeCompare(b.name));
+    } else if (sortBy === 'name-desc') {
+      filtered.sort((a, b) => b.name.localeCompare(a.name));
     }
 
-    if (filterProfessor && filterProfessor.trim()) {
-      const prof = filterProfessor.toLowerCase();
-      out = out.filter(ev => {
-        if (type === 'workshops') {
-          const names = (ev.professorsParticipating || []).map(p => `${p.firstName} ${p.lastName}`).join(' ').toLowerCase();
-          if (names.includes(prof)) return true;
-          if ((ev.facultyResponsible || '').toLowerCase().includes(prof)) return true;
-        }
-        if (type === 'conferences') {
-          // try common fields that may contain professor names
-          if ((ev.organizers || '').toLowerCase().includes(prof)) return true;
-          if ((ev.speakers || '').toLowerCase().includes(prof)) return true;
-        }
-        // fallback: check event name/description
-        if ((ev.name || '').toLowerCase().includes(prof)) return true;
-        return false;
-      });
-    }
-
-    if (filterDate) {
-      const target = new Date(filterDate).toDateString();
-      out = out.filter(ev => {
-        const dt = parseEventStart(ev, type).toDateString();
-        return dt === target;
-      });
-    }
-
-    return out;
-  };
-
-  const parseEventStart = (evt, type) => {
-    try {
-      if (!evt) return new Date(0);
-      if (type === 'gymSession') {
-        const date = evt.date || evt.startDateTime || null;
-        const time = evt.time || '00:00';
-        if (!date) return new Date(0);
-        const dt = new Date(date);
-        const [hh, mm] = time.split(':').map(n => parseInt(n, 10));
-        dt.setHours(hh || 0, mm || 0, 0, 0);
-        return dt;
-      }
-      return new Date(evt.startDateTime || evt.date || 0);
-    } catch (err) {
-      return new Date(0);
-    }
-  };
-
-  const sortEvents = (list, type) => {
-    if (!Array.isArray(list)) return [];
-    return [...list].sort((a, b) => {
-      const da = parseEventStart(a, type).getTime();
-      const db = parseEventStart(b, type).getTime();
-      if (da === db) return 0;
-      return sortDirection === 'asc' ? da - db : db - da;
-    });
+    return filtered;
   };
 
   const handleRegisterClick = (event, type) => {
@@ -250,25 +288,6 @@ const UserDashboard = ({ user }) => {
       setTimeout(() => setMessage({ type: '', text: '' }), 5000);
       return;
     }
-
-    // Check access control restrictions
-    if (event.accessControl?.isRestricted) {
-      const rawUser = localStorage.getItem('user');
-      const user = rawUser ? JSON.parse(rawUser) : null;
-      
-      if (!user) {
-        setMessage({ type: 'error', text: 'You must be logged in to register for this event' });
-        setTimeout(() => setMessage({ type: '', text: '' }), 5000);
-        return;
-      }
-
-      if (!event.accessControl.allowedUserTypes?.includes(user.userType)) {
-        setMessage({ type: 'error', text: `This event is restricted to ${event.accessControl.allowedUserTypes.join(', ')} users. You cannot register.` });
-        setTimeout(() => setMessage({ type: '', text: '' }), 5000);
-        return;
-      }
-    }
-
     setRegisteringFor({ event, type });
   };
 
@@ -285,16 +304,63 @@ const UserDashboard = ({ user }) => {
 
     try {
       const token = localStorage.getItem('token');
+      const event = registeringFor.event;
+      const eventType = registeringFor.type;
       
-      if (registeringFor.type === 'workshop') {
-        await eventAPI.registerForWorkshop(registeringFor.event._id, registrationData, token);
-      } else if (registeringFor.type === 'trip') {
-        await eventAPI.registerForTrip(registeringFor.event._id, registrationData, token);
+      // Check if event requires payment (trips have price, workshops have requiredBudget)
+      const price = eventType === 'trip' ? event.price : (event.requiredBudget || 0);
+      
+      if (price > 0) {
+        // Event requires payment
+        if (paymentMethod === 'wallet') {
+          // Pay from wallet
+          if (wallet.balance < price) {
+            setMessage({ type: 'error', text: `Insufficient wallet balance. You have ${wallet.balance} EGP but need ${price} EGP.` });
+            setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+            setRegisteringLoading(false);
+            return;
+          }
+          
+          const response = await paymentAPI.payFromWallet(
+            event._id,
+            eventType,
+            registrationData,
+            token
+          );
+          
+          setMessage({ type: 'success', text: response.message || 'Payment successful! You are registered.' });
+          setRegisteringFor(null);
+          await loadWallet(); // Reload wallet to show updated balance
+          await loadPublicEvents(); // Reload events
+          setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+        } else {
+          // Pay with Stripe (card)
+          const response = await paymentAPI.createCheckoutSession(
+            event._id,
+            eventType,
+            registrationData,
+            token
+          );
+          
+          if (response.success && response.data.url) {
+            // Redirect to Stripe checkout
+            window.location.href = response.data.url;
+          } else {
+            throw new Error('Failed to create payment session');
+          }
+        }
+      } else {
+        // Free event - register directly
+        if (eventType === 'workshop') {
+          await eventAPI.registerForWorkshop(event._id, registrationData, token);
+        } else if (eventType === 'trip') {
+          await eventAPI.registerForTrip(event._id, registrationData, token);
+        }
+        
+        setMessage({ type: 'success', text: `Successfully registered for ${event.name}!` });
+        setRegisteringFor(null);
+        setTimeout(() => setMessage({ type: '', text: '' }), 5000);
       }
-
-      setMessage({ type: 'success', text: `Successfully registered for ${registeringFor.event.name}!` });
-      setRegisteringFor(null);
-      setTimeout(() => setMessage({ type: '', text: '' }), 5000);
     } catch (error) {
       setMessage({ type: 'error', text: error.message || 'Failed to register' });
       setTimeout(() => setMessage({ type: '', text: '' }), 5000);
@@ -308,9 +374,9 @@ const UserDashboard = ({ user }) => {
   };
 
   // Get filtered events for each type
-  const filteredBazaars = applyFilters(events.bazaars || [], 'bazaars');
-  const filteredTrips = applyFilters(events.trips || [], 'trips');
-  const filteredWorkshops = applyFilters(events.workshops || [], 'workshops');
+  const filteredBazaars = filterEvents(events.bazaars, 'bazaars');
+  const filteredTrips = filterEvents(events.trips, 'trips');
+  const filteredWorkshops = filterEvents(events.workshops, 'workshops');
 
   const renderBazaars = () => (
     <div className="events-list">
@@ -319,62 +385,29 @@ const UserDashboard = ({ user }) => {
           <p>{searchTerm || eventTypeFilter !== 'all' ? 'No bazaars found matching your search criteria.' : 'No bazaars available at the moment.'}</p>
         </div>
       ) : (
-        sortEvents(filteredBazaars, 'bazaar').map((bazaar) => {
+        filteredBazaars.map((bazaar) => {
           const status = getEventStatus(bazaar);
           return (
-            <div key={bazaar._id} className="event-card" onClick={() => setSelectedBazaar(bazaar)} style={{ cursor: 'pointer' }}>
+            <div key={bazaar._id} className="event-card" style={{ cursor: 'pointer' }}>
               <div className="event-header">
-                      <h3>{bazaar.name}</h3>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        {bazaar.accessControl?.isRestricted && (
-                          <span className="restricted-badge" title={`Restricted to ${bazaar.accessControl.allowedUserTypes?.join(', ') || 'certain users'}`}>
-                            🔒 Restricted
-                          </span>
-                        )}
-                        {(() => {
-                          try {
-                            const rawUser = localStorage.getItem('user');
-                            const user = rawUser ? JSON.parse(rawUser) : null;
-                            const allowed = ['Student', 'Staff', 'TeacherAssistant', 'Professor'];
-                            if (!user || !allowed.includes(user.userType)) return null;
-                            const key = `bazaar:${bazaar._id}`;
-                            const isFav = favoritesSet.has(key);
-                            return (
-                              <button
-                                className={`favorite-button ${isFav ? 'favorited' : ''}`}
-                                onClick={async (e) => {
-                                  e.stopPropagation();
-                                  const token = localStorage.getItem('token');
-                                  try {
-                                    if (!isFav) {
-                                      await eventAPI.addFavorite('bazaar', bazaar._id, token);
-                                      setFavoritesSet(prev => new Set(prev).add(key));
-                                    } else {
-                                      await eventAPI.removeFavorite('bazaar', bazaar._id, token);
-                                      setFavoritesSet(prev => {
-                                        const copy = new Set(prev);
-                                        copy.delete(key);
-                                        return copy;
-                                      });
-                                    }
-                                  } catch (err) {
-                                    setMessage({ type: 'error', text: err.message || 'Failed to update favorite' });
-                                    setTimeout(() => setMessage({ type: '', text: '' }), 4000);
-                                  }
-                                }}
-                                title={isFav ? 'Remove from favorites' : 'Add to favorites'}
-                              >
-                                {isFav ? '♥' : '♡'}
-                              </button>
-                            );
-                          } catch (err) {
-                            return null;
-                          }
-                        })()}
-                        <span className="event-status" style={{ backgroundColor: status.color }}>
-                          {status.text}
-                        </span>
-                      </div>
+                <h3 onClick={() => setSelectedBazaar(bazaar)} style={{ flex: 1 }}>{bazaar.name}</h3>
+                <div className="event-header-actions">
+                  <span className="event-status" style={{ backgroundColor: status.color }}>
+                    {status.text}
+                  </span>
+                  {user && (user.userType === 'Student' || user.userType === 'Staff' || user.userType === 'TeacherAssistant' || user.userType === 'Professor') && (
+                    <button
+                      className={`favorite-btn ${favoriteIds.has(bazaar._id) ? 'favorited' : ''}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleToggleFavorite('bazaar', bazaar._id);
+                      }}
+                      title={favoriteIds.has(bazaar._id) ? 'Remove from favorites' : 'Add to favorites'}
+                    >
+                      {favoriteIds.has(bazaar._id) ? '★' : '☆'}
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="event-details">
                 <p><strong>Location:</strong> {bazaar.location}</p>
@@ -402,62 +435,29 @@ const UserDashboard = ({ user }) => {
           <p>{searchTerm || eventTypeFilter !== 'all' ? 'No trips found matching your search criteria.' : 'No trips available at the moment.'}</p>
         </div>
       ) : (
-        sortEvents(filteredTrips, 'trip').map((trip) => {
+        filteredTrips.map((trip) => {
           const status = getEventStatus(trip);
           return (
-            <div key={trip._id} className="event-card" onClick={() => setSelectedTrip(trip)} style={{ cursor: 'pointer' }}>
+            <div key={trip._id} className="event-card">
               <div className="event-header">
-                  <h3>{trip.name}</h3>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    {trip.accessControl?.isRestricted && (
-                      <span className="restricted-badge" title={`Restricted to ${trip.accessControl.allowedUserTypes?.join(', ') || 'certain users'}`}>
-                        🔒 Restricted
-                      </span>
-                    )}
-                    {(() => {
-                      try {
-                        const rawUser = localStorage.getItem('user');
-                        const user = rawUser ? JSON.parse(rawUser) : null;
-                        const allowed = ['Student', 'Staff', 'TeacherAssistant', 'Professor'];
-                        if (!user || !allowed.includes(user.userType)) return null;
-                        const key = `trip:${trip._id}`;
-                        const isFav = favoritesSet.has(key);
-                        return (
-                          <button
-                            className={`favorite-button ${isFav ? 'favorited' : ''}`}
-                            onClick={async (e) => {
-                              e.stopPropagation();
-                              const token = localStorage.getItem('token');
-                              try {
-                                if (!isFav) {
-                                  await eventAPI.addFavorite('trip', trip._id, token);
-                                  setFavoritesSet(prev => new Set(prev).add(key));
-                                } else {
-                                  await eventAPI.removeFavorite('trip', trip._id, token);
-                                  setFavoritesSet(prev => {
-                                    const copy = new Set(prev);
-                                    copy.delete(key);
-                                    return copy;
-                                  });
-                                }
-                              } catch (err) {
-                                setMessage({ type: 'error', text: err.message || 'Failed to update favorite' });
-                                setTimeout(() => setMessage({ type: '', text: '' }), 4000);
-                              }
-                            }}
-                            title={isFav ? 'Remove from favorites' : 'Add to favorites'}
-                          >
-                            {isFav ? '♥' : '♡'}
-                          </button>
-                        );
-                      } catch (err) {
-                        return null;
-                      }
-                    })()}
-                    <span className="event-status" style={{ backgroundColor: status.color }}>
-                      {status.text}
-                    </span>
-                  </div>
+                <h3 style={{ flex: 1 }}>{trip.name}</h3>
+                <div className="event-header-actions">
+                  <span className="event-status" style={{ backgroundColor: status.color }}>
+                    {status.text}
+                  </span>
+                  {user && (user.userType === 'Student' || user.userType === 'Staff' || user.userType === 'TeacherAssistant' || user.userType === 'Professor') && (
+                    <button
+                      className={`favorite-btn ${favoriteIds.has(trip._id) ? 'favorited' : ''}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleToggleFavorite('trip', trip._id);
+                      }}
+                      title={favoriteIds.has(trip._id) ? 'Remove from favorites' : 'Add to favorites'}
+                    >
+                      {favoriteIds.has(trip._id) ? '★' : '☆'}
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="event-details">
                 <p><strong>Location:</strong> {trip.location}</p>
@@ -469,8 +469,7 @@ const UserDashboard = ({ user }) => {
                 <p><strong>Description:</strong> {trip.shortDescription}</p>
                 {status.status === 'registration-open' && 
                  user && 
-                 (user.userType === 'Student' || user.userType === 'Staff' || user.userType === 'TeacherAssistant' || user.userType === 'Professor' || user.userType === 'Vendor') &&
-                 (!trip.accessControl?.isRestricted || trip.accessControl.allowedUserTypes?.includes(user.userType)) && (
+                 (user.userType === 'Student' || user.userType === 'Staff' || user.userType === 'TeacherAssistant' || user.userType === 'Professor') && (
                   <button 
                     className="register-button"
                     onClick={() => handleRegisterClick(trip, 'trip')}
@@ -493,65 +492,29 @@ const UserDashboard = ({ user }) => {
           <p>{searchTerm || eventTypeFilter !== 'all' ? 'No workshops found matching your search criteria.' : 'No workshops available at the moment.'}</p>
         </div>
       ) : (
-        sortEvents(filteredWorkshops, 'workshop').map((workshop) => {
+        filteredWorkshops.map((workshop) => {
           const status = getEventStatus(workshop);
           return (
-            <div key={workshop._id} className="event-card" onClick={() => {
-              console.log('Workshop card clicked:', workshop);
-              setSelectedWorkshop(workshop);
-            }} style={{ cursor: 'pointer' }}>
+            <div key={workshop._id} className="event-card">
               <div className="event-header">
-                  <h3>{workshop.name}</h3>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    {workshop.accessControl?.isRestricted && (
-                      <span className="restricted-badge" title={`Restricted to ${workshop.accessControl.allowedUserTypes?.join(', ') || 'certain users'}`}>
-                        🔒 Restricted
-                      </span>
-                    )}
-                    {(() => {
-                      try {
-                        const rawUser = localStorage.getItem('user');
-                        const user = rawUser ? JSON.parse(rawUser) : null;
-                        const allowed = ['Student', 'Staff', 'TeacherAssistant', 'Professor'];
-                        if (!user || !allowed.includes(user.userType)) return null;
-                        const key = `workshop:${workshop._id}`;
-                        const isFav = favoritesSet.has(key);
-                        return (
-                          <button
-                            className={`favorite-button ${isFav ? 'favorited' : ''}`}
-                            onClick={async (e) => {
-                              e.stopPropagation();
-                              const token = localStorage.getItem('token');
-                              try {
-                                if (!isFav) {
-                                  await eventAPI.addFavorite('workshop', workshop._id, token);
-                                  setFavoritesSet(prev => new Set(prev).add(key));
-                                } else {
-                                  await eventAPI.removeFavorite('workshop', workshop._id, token);
-                                  setFavoritesSet(prev => {
-                                    const copy = new Set(prev);
-                                    copy.delete(key);
-                                    return copy;
-                                  });
-                                }
-                              } catch (err) {
-                                setMessage({ type: 'error', text: err.message || 'Failed to update favorite' });
-                                setTimeout(() => setMessage({ type: '', text: '' }), 4000);
-                              }
-                            }}
-                            title={isFav ? 'Remove from favorites' : 'Add to favorites'}
-                          >
-                            {isFav ? '♥' : '♡'}
-                          </button>
-                        );
-                      } catch (err) {
-                        return null;
-                      }
-                    })()}
-                    <span className="event-status" style={{ backgroundColor: status.color }}>
-                      {status.text}
-                    </span>
-                  </div>
+                <h3 style={{ flex: 1 }}>{workshop.name}</h3>
+                <div className="event-header-actions">
+                  <span className="event-status" style={{ backgroundColor: status.color }}>
+                    {status.text}
+                  </span>
+                  {user && (user.userType === 'Student' || user.userType === 'Staff' || user.userType === 'TeacherAssistant' || user.userType === 'Professor') && (
+                    <button
+                      className={`favorite-btn ${favoriteIds.has(workshop._id) ? 'favorited' : ''}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleToggleFavorite('workshop', workshop._id);
+                      }}
+                      title={favoriteIds.has(workshop._id) ? 'Remove from favorites' : 'Add to favorites'}
+                    >
+                      {favoriteIds.has(workshop._id) ? '★' : '☆'}
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="event-details">
                 <p><strong>Location:</strong> {workshop.location}</p>
@@ -566,8 +529,7 @@ const UserDashboard = ({ user }) => {
                 )}
                 {status.status === 'registration-open' && 
                  user && 
-                 (user.userType === 'Student' || user.userType === 'Staff' || user.userType === 'TeacherAssistant' || user.userType === 'Professor' || user.userType === 'Vendor') &&
-                 (!workshop.accessControl?.isRestricted || workshop.accessControl.allowedUserTypes?.includes(user.userType)) && (
+                 (user.userType === 'Student' || user.userType === 'Staff' || user.userType === 'TeacherAssistant' || user.userType === 'Professor') && (
                   <button 
                     className="register-button"
                     onClick={() => handleRegisterClick(workshop, 'workshop')}
@@ -657,136 +619,392 @@ const UserDashboard = ({ user }) => {
     );
   };
 
+  const isAcademicUser = user && (
+    user.userType === 'Student' ||
+    user.userType === 'Staff' ||
+    user.userType === 'TeacherAssistant' ||
+    user.userType === 'Professor'
+  );
+
+  const getUserInitials = () => {
+    if (user.firstName || user.lastName) {
+      const first = user.firstName ? user.firstName.charAt(0) : '';
+      const last = user.lastName ? user.lastName.charAt(0) : '';
+      return (first + last).toUpperCase() || 'U';
+    }
+    if (user.companyName) {
+      return user.companyName.charAt(0).toUpperCase();
+    }
+    return (user.username || 'U').charAt(0).toUpperCase();
+  };
+
   if (loading) {
     return (
       <div className="user-dashboard">
-        <h2>Dashboard</h2>
-        <div className="loading">Loading events...</div>
+        <div className="dashboard-shell">
+          <div className="dashboard-main">
+            <h2>Dashboard</h2>
+            <div className="loading">Loading events...</div>
+          </div>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="user-dashboard">
-      <div className="dashboard-header">
-        <h1>Welcome, {user.firstName || user.companyName || user.username}!</h1>
-        <p>Your Dashboard - View available events and activities</p>
-      </div>
-
-      {/* Search, Filter and Sort Controls */}
-      <div className="search-controls">
-        <div className="search-section">
-          <input
-            type="text"
-            placeholder="Search events by name, professor, location, or description..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="search-input"
-          />
-        </div>
-        <div className="controls-right">
-          <div className="filter-section">
-            <select
-              value={eventTypeFilter}
-              onChange={(e) => setEventTypeFilter(e.target.value)}
-              className="filter-select"
-            >
-              <option value="all">All Event Types</option>
-              <option value="bazaars">Bazaars</option>
-              <option value="trips">Trips</option>
-              <option value="workshops">Workshops</option>
-              <option value="conferences">Conferences</option>
-              <option value="gymSessions">Gym Sessions</option>
-            </select>
-          </div>
-
-          <div className="filter-inputs-group">
-            <input
-              type="text"
-              placeholder="Professor"
-              value={filterProfessor}
-              onChange={(e) => setFilterProfessor(e.target.value)}
-              className="filter-input"
-            />
-
-            <input
-              type="text"
-              placeholder="Location"
-              value={filterLocation}
-              onChange={(e) => setFilterLocation(e.target.value)}
-              className="filter-input"
-            />
-
-            <input
-              type="date"
-              value={filterDate}
-              onChange={(e) => setFilterDate(e.target.value)}
-              className="filter-input"
-            />
-
-            {user && (user.userType === 'Student' || user.userType === 'Staff' || user.userType === 'TeacherAssistant' || user.userType === 'Professor' || user.userType === 'Admin') && (
-              <div className="sort-control-inline">
-                <select className="sort-select" value={sortDirection} onChange={(e) => setSortDirection(e.target.value)}>
-                  <option value="asc">Soonest</option>
-                  <option value="desc">Latest</option>
-                </select>
+      <div className="dashboard-shell">
+        {/* Sidebar navigation */}
+        <aside className="dashboard-sidebar">
+          <div className="sidebar-header">
+            <div className="sidebar-avatar">{getUserInitials()}</div>
+            <div className="sidebar-user-info">
+              <div className="sidebar-name">
+                {user.firstName || user.companyName || user.username}
               </div>
-            )}
+              <div className="sidebar-role">
+                {user.userType}
+              </div>
+            </div>
           </div>
+          <nav className="sidebar-nav">
+            <button
+              className={`sidebar-link ${activeTab === 'events' ? 'active' : ''}`}
+              onClick={() => setActiveTab('events')}
+            >
+              All Events
+            </button>
+            {isAcademicUser && (
+              <>
+                <button
+                  className={`sidebar-link ${activeTab === 'my-registrations' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('my-registrations')}
+                >
+                  My Registrations
+                </button>
+                <button
+                  className={`sidebar-link ${activeTab === 'favorites' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('favorites')}
+                >
+                  ★ Favorites
+                </button>
+              </>
+            )}
+            <button
+              className={`sidebar-link ${activeTab === 'platform-booths' ? 'active' : ''}`}
+              onClick={() => setActiveTab('platform-booths')}
+            >
+              Platform Booths
+            </button>
+            <button
+              className={`sidebar-link ${activeTab === 'gym-calendar' ? 'active' : ''}`}
+              onClick={() => setActiveTab('gym-calendar')}
+            >
+              Gym Calendar
+            </button>
+            <button
+              className={`sidebar-link ${activeTab === 'vendor-polls' ? 'active' : ''}`}
+              onClick={() => setActiveTab('vendor-polls')}
+            >
+              🗳️ Vendor Polls
+            </button>
+            <button
+              className={`sidebar-link ${activeTab === 'loyalty-partners' ? 'active' : ''}`}
+              onClick={() => setActiveTab('loyalty-partners')}
+            >
+              🎁 Loyalty Partners
+            </button>
+            {user && user.userType === 'Student' && (
+              <button
+                className={`sidebar-link ${activeTab === 'courts' ? 'active' : ''}`}
+                onClick={() => setActiveTab('courts')}
+              >
+                Sports Courts
+              </button>
+            )}
+          </nav>
+
+          {/* Wallet Display for Academic Users */}
+          {isAcademicUser && (
+            <div className="sidebar-wallet">
+              <div className="wallet-header">
+                <span className="wallet-icon">💰</span>
+                <span className="wallet-title">My Wallet</span>
+              </div>
+              {walletLoading ? (
+                <div className="wallet-loading">Loading...</div>
+              ) : (
+                <div className="wallet-balance">
+                  {wallet.balance.toFixed(2)} EGP
+                </div>
+              )}
+            </div>
+          )}
+        </aside>
+
+        {/* Main content area */}
+        <div className="dashboard-main">
+          <div className="dashboard-header">
+            <div>
+              <h1>Welcome, {user.firstName || user.companyName || user.username}!</h1>
+              <p>Browse events, manage your registrations, and keep track of your favorites.</p>
+            </div>
+            <Notifications />
+          </div>
+
+          {/* All Events view */}
+          {activeTab === 'events' && (
+            <>
+              {/* Search and Filter Controls */}
+              <div className="search-controls">
+                <div className="search-section">
+                  <input
+                    type="text"
+                    placeholder="Search events by name, professor, location, or description..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="search-input"
+                  />
+                </div>
+                <div className="filter-section">
+                  <select
+                    value={eventTypeFilter}
+                    onChange={(e) => setEventTypeFilter(e.target.value)}
+                    className="filter-select"
+                  >
+                    <option value="all">All Event Types</option>
+                    <option value="bazaars">Bazaars</option>
+                    <option value="trips">Trips</option>
+                    <option value="workshops">Workshops</option>
+                  </select>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value)}
+                    className="filter-select"
+                    style={{ marginLeft: '10px' }}
+                  >
+                    <option value="date-desc">Newest First</option>
+                    <option value="date-asc">Oldest First</option>
+                    <option value="name-asc">Name (A-Z)</option>
+                    <option value="name-desc">Name (Z-A)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="events-sections">
+                {(eventTypeFilter === 'all' || eventTypeFilter === 'bazaars') && (
+                  <section className="events-section">
+                    <div className="section-header">
+                      <h2>Bazaars</h2>
+                      <span className="section-count">{filteredBazaars.length}</span>
+                    </div>
+                    {renderBazaars()}
+                  </section>
+                )}
+
+                {(eventTypeFilter === 'all' || eventTypeFilter === 'trips') && (
+                  <section className="events-section">
+                    <div className="section-header">
+                      <h2>Trips</h2>
+                      <span className="section-count">{filteredTrips.length}</span>
+                    </div>
+                    {renderTrips()}
+                  </section>
+                )}
+
+                {(eventTypeFilter === 'all' || eventTypeFilter === 'workshops') && (
+                  <section className="events-section">
+                    <div className="section-header">
+                      <h2>Workshops</h2>
+                      <span className="section-count">{filteredWorkshops.length}</span>
+                    </div>
+                    {renderWorkshops()}
+                  </section>
+                )}
+              </div>
+            </>
+          )}
+
+          {activeTab === 'my-registrations' && <MyRegistrations />}
+
+          {activeTab === 'favorites' && (
+            <div className="favorites-content">
+              <h2>My Favorite Events</h2>
+              {favoritesLoading ? (
+                <div className="loading">Loading favorites...</div>
+              ) : (
+                <>
+                  {favorites.bazaars.length === 0 && favorites.trips.length === 0 && favorites.workshops.length === 0 && favorites.conferences.length === 0 ? (
+                    <div className="no-events">
+                      <p>You haven't saved any favorites yet. Click the ★ icon on any event to save it!</p>
+                    </div>
+                  ) : (
+                    <>
+                      {favorites.bazaars.length > 0 && (
+                        <div className="favorites-section">
+                          <h3>Bazaars</h3>
+                          <div className="events-list">
+                            {favorites.bazaars.map(bazaar => {
+                              const status = getEventStatus(bazaar);
+                              return (
+                                <div key={bazaar._id} className="event-card" onClick={() => setSelectedBazaar(bazaar)} style={{ cursor: 'pointer' }}>
+                                  <div className="event-header">
+                                    <h3 style={{ flex: 1 }}>{bazaar.name}</h3>
+                                    <div className="event-header-actions">
+                                      <span className="event-status" style={{ backgroundColor: status.color }}>
+                                        {status.text}
+                                      </span>
+                                      <button
+                                        className="favorite-btn favorited"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleToggleFavorite('bazaar', bazaar._id);
+                                        }}
+                                        title="Remove from favorites"
+                                      >
+                                        ★
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <div className="event-details">
+                                    <p><strong>Location:</strong> {bazaar.location}</p>
+                                    <p><strong>Start:</strong> {formatDateTime(bazaar.startDateTime)}</p>
+                                    <p><strong>End:</strong> {formatDateTime(bazaar.endDateTime)}</p>
+                                    <p><strong>Description:</strong> {bazaar.shortDescription}</p>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {favorites.trips.length > 0 && (
+                        <div className="favorites-section">
+                          <h3>Trips</h3>
+                          <div className="events-list">
+                            {favorites.trips.map(trip => {
+                              const status = getEventStatus(trip);
+                              return (
+                                <div key={trip._id} className="event-card">
+                                  <div className="event-header">
+                                    <h3 style={{ flex: 1 }}>{trip.name}</h3>
+                                    <div className="event-header-actions">
+                                      <span className="event-status" style={{ backgroundColor: status.color }}>
+                                        {status.text}
+                                      </span>
+                                      <button
+                                        className="favorite-btn favorited"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleToggleFavorite('trip', trip._id);
+                                        }}
+                                        title="Remove from favorites"
+                                      >
+                                        ★
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <div className="event-details">
+                                    <p><strong>Location:</strong> {trip.location}</p>
+                                    <p><strong>Price:</strong> {trip.price} EGP</p>
+                                    <p><strong>Start:</strong> {formatDateTime(trip.startDateTime)}</p>
+                                    <p><strong>End:</strong> {formatDateTime(trip.endDateTime)}</p>
+                                    <p><strong>Description:</strong> {trip.shortDescription}</p>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {favorites.workshops.length > 0 && (
+                        <div className="favorites-section">
+                          <h3>Workshops</h3>
+                          <div className="events-list">
+                            {favorites.workshops.map(workshop => {
+                              const status = getEventStatus(workshop);
+                              return (
+                                <div key={workshop._id} className="event-card">
+                                  <div className="event-header">
+                                    <h3 style={{ flex: 1 }}>{workshop.name}</h3>
+                                    <div className="event-header-actions">
+                                      <span className="event-status" style={{ backgroundColor: status.color }}>
+                                        {status.text}
+                                      </span>
+                                      <button
+                                        className="favorite-btn favorited"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleToggleFavorite('workshop', workshop._id);
+                                        }}
+                                        title="Remove from favorites"
+                                      >
+                                        ★
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <div className="event-details">
+                                    <p><strong>Location:</strong> {workshop.location}</p>
+                                    <p><strong>Start:</strong> {formatDateTime(workshop.startDateTime)}</p>
+                                    <p><strong>End:</strong> {formatDateTime(workshop.endDateTime)}</p>
+                                    <p><strong>Description:</strong> {workshop.shortDescription}</p>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {favorites.conferences.length > 0 && (
+                        <div className="favorites-section">
+                          <h3>Conferences</h3>
+                          <div className="events-list">
+                            {favorites.conferences.map(conference => (
+                              <div key={conference._id} className="event-card">
+                                <div className="event-header">
+                                  <h3 style={{ flex: 1 }}>{conference.name}</h3>
+                                  <button
+                                    className="favorite-btn favorited"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleToggleFavorite('conference', conference._id);
+                                    }}
+                                    title="Remove from favorites"
+                                  >
+                                    ★
+                                  </button>
+                                </div>
+                                <div className="event-details">
+                                  <p><strong>Location:</strong> {conference.location}</p>
+                                  <p><strong>Start:</strong> {formatDateTime(conference.startDateTime)}</p>
+                                  <p><strong>End:</strong> {formatDateTime(conference.endDateTime)}</p>
+                                  <p><strong>Description:</strong> {conference.shortDescription}</p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'platform-booths' && renderPlatformBooths()}
+
+          {activeTab === 'gym-calendar' && <GymCalendar user={user} />}
+
+          {activeTab === 'vendor-polls' && <VendorPolls user={user} />}
+
+          {activeTab === 'loyalty-partners' && <LoyaltyPartners user={user} />}
+
+          {activeTab === 'courts' && user && user.userType === 'Student' && <CourtsView user={user} />}
         </div>
-      </div>
-
-      {/* Event Type Tabs */}
-      
-      <div className="event-tabs">
-        <button 
-          className={`tab-button ${activeTab === 'bazaars' ? 'active' : ''}`}
-          onClick={() => setActiveTab('bazaars')}
-        >
-          Bazaars ({filteredBazaars.length})
-        </button>
-        <button 
-          className={`tab-button ${activeTab === 'trips' ? 'active' : ''}`}
-          onClick={() => setActiveTab('trips')}
-        >
-          Trips ({filteredTrips.length})
-        </button>
-        <button 
-          className={`tab-button ${activeTab === 'workshops' ? 'active' : ''}`}
-          onClick={() => setActiveTab('workshops')}
-        >
-          Workshops ({filteredWorkshops.length})
-        </button>
-        <button 
-          className={`tab-button ${activeTab === 'gym-calendar' ? 'active' : ''}`}
-          onClick={() => setActiveTab('gym-calendar')}
-        >
-          Gym Calendar
-        </button>
-        <button 
-          className={`tab-button ${activeTab === 'platform-booths' ? 'active' : ''}`}
-          onClick={() => setActiveTab('platform-booths')}
-        >
-          Platform Booths ({platformBooths.length})
-        </button>
-        {user && user.userType === 'Student' && (
-          <button 
-            className={`tab-button ${activeTab === 'courts' ? 'active' : ''}`}
-            onClick={() => setActiveTab('courts')}
-          >
-            Sports Courts
-          </button>
-        )}
-      </div>
-
-      {/* Tab Content */}
-      <div className="tab-content">
-        {activeTab === 'bazaars' && renderBazaars()}
-        {activeTab === 'trips' && renderTrips()}
-        {activeTab === 'workshops' && renderWorkshops()}
-        {activeTab === 'gym-calendar' && <GymCalendar />}
-        {activeTab === 'platform-booths' && renderPlatformBooths()}
-        {activeTab === 'courts' && user && user.userType === 'Student' && <CourtsView />}
       </div>
 
       {/* Message Display */}
@@ -838,12 +1056,76 @@ const UserDashboard = ({ user }) => {
                   required
                 />
               </div>
+
+              {/* Payment Options - Show if event requires payment */}
+              {(() => {
+                const price = registeringFor.type === 'trip' ? registeringFor.event.price : (registeringFor.event.requiredBudget || 0);
+                if (price > 0) {
+                  return (
+                    <div className="payment-section">
+                      <div className="payment-info">
+                        <strong>Event Price:</strong> {price} EGP
+                      </div>
+                      <div className="payment-methods">
+                        <label className="payment-method-label">Choose Payment Method:</label>
+                        <div className="payment-options">
+                          <label className={`payment-option ${paymentMethod === 'stripe' ? 'selected' : ''}`}>
+                            <input
+                              type="radio"
+                              name="paymentMethod"
+                              value="stripe"
+                              checked={paymentMethod === 'stripe'}
+                              onChange={(e) => setPaymentMethod(e.target.value)}
+                            />
+                            <div className="payment-option-content">
+                              <span className="payment-icon">💳</span>
+                              <div>
+                                <div className="payment-option-title">Credit/Debit Card</div>
+                                <div className="payment-option-desc">Pay with Stripe</div>
+                              </div>
+                            </div>
+                          </label>
+                          <label className={`payment-option ${paymentMethod === 'wallet' ? 'selected' : ''}`}>
+                            <input
+                              type="radio"
+                              name="paymentMethod"
+                              value="wallet"
+                              checked={paymentMethod === 'wallet'}
+                              onChange={(e) => setPaymentMethod(e.target.value)}
+                            />
+                            <div className="payment-option-content">
+                              <span className="payment-icon">💰</span>
+                              <div>
+                                <div className="payment-option-title">Wallet</div>
+                                <div className="payment-option-desc">
+                                  Balance: {wallet.balance.toFixed(2)} EGP
+                                  {wallet.balance < price && <span className="insufficient-balance"> (Insufficient)</span>}
+                                </div>
+                              </div>
+                            </div>
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+                return null;
+              })()}
+
               <div className="modal-actions">
                 <button type="button" onClick={handleRegistrationCancel} className="cancel-button">
                   Cancel
                 </button>
                 <button type="submit" className="submit-button" disabled={registeringLoading}>
-                  {registeringLoading ? 'Registering...' : 'Register'}
+                  {registeringLoading ? 'Processing...' : 
+                    (() => {
+                      const price = registeringFor.type === 'trip' ? registeringFor.event.price : (registeringFor.event.requiredBudget || 0);
+                      if (price > 0) {
+                        return paymentMethod === 'stripe' ? 'Proceed to Payment' : 'Pay from Wallet';
+                      }
+                      return 'Register';
+                    })()
+                  }
                 </button>
               </div>
             </form>
@@ -856,20 +1138,6 @@ const UserDashboard = ({ user }) => {
         bazaar={selectedBazaar}
         isOpen={!!selectedBazaar}
         onClose={() => setSelectedBazaar(null)}
-      />
-
-      {/* Workshop Details Modal */}
-      <WorkshopDetailsModal
-        workshop={selectedWorkshop}
-        isOpen={!!selectedWorkshop}
-        onClose={() => setSelectedWorkshop(null)}
-      />
-
-      {/* Trip Details Modal */}
-      <TripDetailsModal
-        trip={selectedTrip}
-        isOpen={!!selectedTrip}
-        onClose={() => setSelectedTrip(null)}
       />
 
       {/* Booth Details Modal */}

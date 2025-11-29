@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { eventAPI } from '../services/api';
+import { eventAPI, vendorDocumentManagementAPI } from '../services/api';
 import './VendorApplicationManagement.css';
 
 const VendorApplicationManagement = () => {
@@ -94,6 +94,48 @@ const VendorApplicationManagement = () => {
     };
   };
 
+  const handleDownloadVendorDocument = async (vendorId, documentType) => {
+    try {
+      const token = localStorage.getItem('token');
+      const response = await vendorDocumentManagementAPI.downloadVendorDocument(vendorId, documentType, token);
+      
+      // Create blob link to download
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `${documentType}-${vendorId}.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      
+      showMessage('success', 'Document downloaded successfully');
+    } catch (error) {
+      showMessage('error', error.message || 'Failed to download document');
+    }
+  };
+
+  const handleDownloadAttendeeId = async (bazaarId, vendorId, attendeeIndex, attendeeName) => {
+    try {
+      const token = localStorage.getItem('token');
+      const response = await vendorDocumentManagementAPI.downloadBazaarAttendeeId(bazaarId, vendorId, attendeeIndex, token);
+      
+      // Create blob link to download
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `${attendeeName}-ID.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      
+      showMessage('success', 'Attendee ID downloaded successfully');
+    } catch (error) {
+      showMessage('error', error.message || 'Failed to download attendee ID');
+    }
+  };
+
   if (loading) {
     return (
       <div className="vendor-management">
@@ -173,14 +215,9 @@ const VendorApplicationManagement = () => {
                       {getFilteredApplications(bazaar.vendorApplications).map((app) => (
                         <tr key={app._id}>
                           <td>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                              {app.vendor.logoUrl && (
-                                <img src={(app.vendor.logoUrl && app.vendor.logoUrl.startsWith('/')) ? `http://localhost:4000${app.vendor.logoUrl}` : app.vendor.logoUrl} alt="logo" className="vendor-logo" />
-                              )}
-                              <div className="vendor-info">
-                                <div>{app.vendor.firstName} {app.vendor.lastName}</div>
-                                <div className="vendor-email">{app.vendor.email}</div>
-                              </div>
+                            <div className="vendor-info">
+                              <div>{app.vendor.firstName} {app.vendor.lastName}</div>
+                              <div className="vendor-email">{app.vendor.email}</div>
                             </div>
                           </td>
                           <td>{app.vendor.companyName || 'N/A'}</td>
@@ -259,21 +296,53 @@ const VendorApplicationManagement = () => {
                 <p><strong>{selectedBazaar.bazaar.name}</strong></p>
               </div>
               <div className="detail-section">
-                <h4>Vendor</h4>
+                <h4>Vendor Information</h4>
                 <p><strong>Name:</strong> {selectedBazaar.app.vendor.firstName} {selectedBazaar.app.vendor.lastName}</p>
                 <p><strong>Email:</strong> {selectedBazaar.app.vendor.email}</p>
                 <p><strong>Company:</strong> {selectedBazaar.app.vendor.companyName || 'N/A'}</p>
+                <div className="document-buttons">
+                  <button
+                    className="download-doc-btn"
+                    onClick={() => handleDownloadVendorDocument(selectedBazaar.app.vendor._id, 'taxCard')}
+                  >
+                    📄 Download Tax Card
+                  </button>
+                  <button
+                    className="download-doc-btn"
+                    onClick={() => handleDownloadVendorDocument(selectedBazaar.app.vendor._id, 'logo')}
+                  >
+                    🖼️ Download Logo
+                  </button>
+                </div>
               </div>
               <div className="detail-section">
                 <h4>Booth Information</h4>
                 <p><strong>Size:</strong> {selectedBazaar.app.boothSize}</p>
               </div>
               <div className="detail-section">
-                <h4>Attendees</h4>
+                <h4>Attendees & ID Documents</h4>
                 <ul className="attendees-list">
                   {selectedBazaar.app.attendees.map((attendee, idx) => (
-                    <li key={idx}>
-                      <strong>{attendee.name}</strong> - {attendee.email}
+                    <li key={idx} className="attendee-item">
+                      <div className="attendee-info">
+                        <strong>{attendee.name}</strong> - {attendee.email}
+                        {attendee.phone && <span className="phone-number"> | {attendee.phone}</span>}
+                      </div>
+                      {attendee.idDocument ? (
+                        <button
+                          className="download-id-btn"
+                          onClick={() => handleDownloadAttendeeId(
+                            selectedBazaar.bazaar._id,
+                            selectedBazaar.app.vendor._id,
+                            idx,
+                            attendee.name
+                          )}
+                        >
+                          📥 Download ID
+                        </button>
+                      ) : (
+                        <span className="no-id-text">ID Not Uploaded</span>
+                      )}
                     </li>
                   ))}
                 </ul>

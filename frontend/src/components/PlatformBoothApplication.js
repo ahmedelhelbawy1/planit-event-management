@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { eventAPI } from '../services/api';
+import { eventAPI, vendorApplicationAPI } from '../services/api';
 import './PlatformBoothApplication.css';
 
 // Booth locations with coordinates on the map
@@ -22,7 +22,7 @@ const PlatformBoothApplication = ({ user }) => {
   const [activeTab, setActiveTab] = useState('apply');
   const [selectedLocation, setSelectedLocation] = useState('');
   const [formData, setFormData] = useState({
-    attendees: [{ name: '', email: '', file: null }],
+    attendees: [{ name: '', email: '', idDocument: null }],
     duration: 1,
     boothSize: '2x2',
     startDate: ''
@@ -37,6 +37,7 @@ const PlatformBoothApplication = ({ user }) => {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
   const [bookedLocations, setBookedLocations] = useState([]);
+  const [uploadingIdFor, setUploadingIdFor] = useState(null);
 
   useEffect(() => {
     if (activeTab === 'my-applications') {
@@ -62,7 +63,7 @@ const PlatformBoothApplication = ({ user }) => {
     if (formData.attendees.length < 5) {
       setFormData({
         ...formData,
-        attendees: [...formData.attendees, { name: '', email: '', file: null }]
+        attendees: [...formData.attendees, { name: '', email: '', idDocument: null }]
       });
     }
   };
@@ -113,46 +114,33 @@ const PlatformBoothApplication = ({ user }) => {
       const token = localStorage.getItem('token');
       
       const applicationData = {
-        attendees: formData.attendees,
+        attendees: formData.attendees.map(({ name, email }) => ({ name, email })),
         duration: parseInt(formData.duration),
         boothLocation: selectedLocation,
         boothSize: formData.boothSize,
         startDate: formData.startDate
       };
 
-      const resp = await eventAPI.applyForPlatformBooth(applicationData, token);
+      const response = await eventAPI.applyForPlatformBooth(applicationData, token);
+      const boothId = response.data.application._id;
 
-      // If the application was created and there are files attached, upload them using the existing upload endpoint
-      if (resp && resp.data && resp.data.application) {
-        const createdApp = resp.data.application;
-
-        // check if any file objects were attached
-        const hasFiles = formData.attendees.some(a => a.file);
-        if (hasFiles) {
-          try {
-            const fd = new FormData();
-            // include attendees (name/email) to let server map indexes (backend expects this)
-            fd.append('attendees', JSON.stringify(formData.attendees.map(a => ({ name: a.name, email: a.email }))));
-            formData.attendees.forEach((a, i) => { if (a.file) fd.append(`file${i}`, a.file); });
-            await eventAPI.uploadPlatformBoothAttendees(createdApp._id, fd, token);
-          } catch (uploadErr) {
-            console.error('Failed to upload attendee files', uploadErr);
-            // show a non-blocking warning but still consider application submitted
-            setMessage({ type: 'error', text: 'Application submitted but uploading ID files failed.' });
-            setTimeout(() => setMessage({ type: '', text: '' }), 5000);
-            return;
-          }
+      // Upload ID documents if provided
+      for (let i = 0; i < formData.attendees.length; i++) {
+        const attendee = formData.attendees[i];
+        if (attendee.idDocument) {
+          const formDataUpload = new FormData();
+          formDataUpload.append('idDocument', attendee.idDocument);
+          formDataUpload.append('attendeeIndex', i);
+          await vendorApplicationAPI.uploadBoothAttendeeId(boothId, i, formDataUpload, token);
         }
-
-        setMessage({ type: 'success', text: 'Application submitted successfully!' });
-      } else {
-        setMessage({ type: 'success', text: 'Application submitted successfully!' });
       }
+
+      setMessage({ type: 'success', text: 'Application submitted successfully!' });
       setTimeout(() => setMessage({ type: '', text: '' }), 5000);
 
       // Reset form
       setFormData({
-        attendees: [{ name: '', email: '' }],
+        attendees: [{ name: '', email: '', idDocument: null }],
         duration: 1,
         boothSize: '2x2',
         startDate: ''
@@ -172,6 +160,94 @@ const PlatformBoothApplication = ({ user }) => {
       month: 'short',
       day: 'numeric'
     });
+  };
+
+  const formatDateTime = (dateString) => {
+    return new Date(dateString).toLocaleString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  };
+
+  const handleIdUpload = async (boothId, attendeeIndex, file) => {
+    try {
+      const token = localStorage.getItem('token');
+      const formData = new FormData();
+      formData.append('idDocument', file);
+      formData.append('attendeeIndex', attendeeIndex);
+
+      await vendorApplicationAPI.uploadBoothAttendeeId(boothId, attendeeIndex, formData, token);
+      setMessage({ type: 'success', text: 'ID uploaded successfully' });
+      setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+      await loadMyApplications();
+      setUploadingIdFor(null);
+    } catch (error) {
+      setMessage({ type: 'error', text: error.message || 'Failed to upload ID' });
+      setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+    }
+  };
+
+  const handlePayFee = async (boothId) => {
+    try {
+      const token = localStorage.getItem('token');
+      const response = await vendorApplicationAPI.payBoothFee(boothId, token);
+      
+      // Redirect to Stripe Checkout
+      if (response.data && response.data.url) {
+        window.location.href = response.data.url;
+      } else {
+        setMessage({ type: 'error', text: 'Payment URL not received from server' });
+        setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+      }
+    } catch (error) {
+      setMessage({ type: 'error', text: error.message || 'Failed to initiate payment' });
+      setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+    }
+  };
+
+  const handleCancelApplication = async (boothId) => {
+    if (!window.confirm('Are you sure you want to cancel this application? This action cannot be undone.')) {
+      return;
+    }
+
+    try {
+      const token = localStorage.getItem('token');
+      await vendorApplicationAPI.cancelBoothApplication(boothId, token);
+      setMessage({ type: 'success', text: 'Application cancelled successfully' });
+      setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+      await loadMyApplications();
+    } catch (error) {
+      setMessage({ type: 'error', text: error.message || 'Failed to cancel application' });
+      setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+    }
+  };
+
+  const isPaymentOverdue = (deadline) => {
+    return new Date(deadline) < new Date();
+  };
+
+  const handleIdFileChange = (index, file) => {
+    // Validate file type and size
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'application/pdf'];
+    if (!allowedTypes.includes(file.type)) {
+      setMessage({ type: 'error', text: 'Only JPEG, PNG, and PDF files are allowed' });
+      setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+      return;
+    }
+
+    const maxSize = 5 * 1024 * 1024; // 5MB
+    if (file.size > maxSize) {
+      setMessage({ type: 'error', text: 'File size must be less than 5MB' });
+      setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+      return;
+    }
+
+    const newAttendees = [...formData.attendees];
+    newAttendees[index].idDocument = file;
+    setFormData({ ...formData, attendees: newAttendees });
   };
 
   const renderApplicationForm = () => (
@@ -210,40 +286,50 @@ const PlatformBoothApplication = ({ user }) => {
         <div className="form-section">
           <label>Attendees (Max 5) *</label>
           {formData.attendees.map((attendee, index) => (
-            <div key={index} className="attendee-row">
-              <input
-                type="text"
-                placeholder="Name"
-                value={attendee.name}
-                onChange={(e) => handleAttendeeChange(index, 'name', e.target.value)}
-                required
-              />
-              <input
-                type="email"
-                placeholder="Email"
-                value={attendee.email}
-                onChange={(e) => handleAttendeeChange(index, 'email', e.target.value)}
-                required
-              />
-              <input
-                type="file"
-                accept="image/*,application/pdf"
-                onChange={(e) => {
-                  const file = e.target.files && e.target.files[0] ? e.target.files[0] : null;
-                  const newAttendees = [...formData.attendees];
-                  newAttendees[index].file = file;
-                  setFormData({ ...formData, attendees: newAttendees });
-                }}
-              />
-              {formData.attendees.length > 1 && (
-                <button
-                  type="button"
-                  className="remove-attendee-btn"
-                  onClick={() => handleRemoveAttendee(index)}
-                >
-                  ✕
-                </button>
-              )}
+            <div key={index} className="attendee-group">
+              <div className="attendee-row">
+                <input
+                  type="text"
+                  placeholder="Name"
+                  value={attendee.name}
+                  onChange={(e) => handleAttendeeChange(index, 'name', e.target.value)}
+                  required
+                />
+                <input
+                  type="email"
+                  placeholder="Email"
+                  value={attendee.email}
+                  onChange={(e) => handleAttendeeChange(index, 'email', e.target.value)}
+                  required
+                />
+                {formData.attendees.length > 1 && (
+                  <button
+                    type="button"
+                    className="remove-attendee-btn"
+                    onClick={() => handleRemoveAttendee(index)}
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+              <div className="id-upload-section">
+                <label className="id-upload-label">
+                  📄 ID Document (Optional - can be uploaded later):
+                  <input
+                    type="file"
+                    accept="image/*,application/pdf"
+                    onChange={(e) => {
+                      if (e.target.files && e.target.files[0]) {
+                        handleIdFileChange(index, e.target.files[0]);
+                      }
+                    }}
+                    className="id-file-input"
+                  />
+                </label>
+                {attendee.idDocument && (
+                  <span className="file-selected">✓ {attendee.idDocument.name}</span>
+                )}
+              </div>
             </div>
           ))}
           {formData.attendees.length < 5 && (
@@ -309,7 +395,8 @@ const PlatformBoothApplication = ({ user }) => {
     const statusColors = {
       pending: '#ffc107',
       accepted: '#28a745',
-      rejected: '#dc3545'
+      rejected: '#dc3545',
+      cancelled: '#6c757d'
     };
 
     return (
@@ -328,14 +415,94 @@ const PlatformBoothApplication = ({ user }) => {
           <p><strong>Duration:</strong> {application.duration} week(s)</p>
           <p><strong>Start Date:</strong> {formatDate(application.startDate)}</p>
           <p><strong>End Date:</strong> {formatDate(application.endDate)}</p>
-          <p><strong>Attendees:</strong> {application.attendees.length} person(s)</p>
           <p><strong>Applied:</strong> {formatDate(application.appliedAt)}</p>
+
+          {/* Payment Information */}
+          {application.status === 'accepted' && application.participationFee && (
+            <div className="payment-info">
+              <p><strong>Participation Fee:</strong> {application.participationFee} EGP</p>
+              <p><strong>Payment Status:</strong> 
+                <span className={`payment-status ${application.paymentStatus}`}>
+                  {application.paymentStatus ? application.paymentStatus.replace('_', ' ').toUpperCase() : 'PENDING'}
+                </span>
+              </p>
+              {application.paymentDeadline && (
+                <p><strong>Payment Deadline:</strong> 
+                  <span className={isPaymentOverdue(application.paymentDeadline) ? 'overdue' : ''}>
+                    {formatDateTime(application.paymentDeadline)}
+                  </span>
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Attendees List with ID Upload */}
+          <div className="attendees-list">
+            <strong>Attendees:</strong>
+            <ul>
+              {application.attendees && application.attendees.map((attendee, idx) => (
+                <li key={idx}>
+                  {attendee.name} ({attendee.email})
+                  {application.status === 'accepted' && (
+                    <>
+                      {attendee.idDocument ? (
+                        <span className="id-uploaded">✓ ID Uploaded</span>
+                      ) : (
+                        <label className="upload-id-btn">
+                          Upload ID
+                          <input
+                            type="file"
+                            accept="image/*,application/pdf"
+                            onChange={(e) => {
+                              if (e.target.files && e.target.files[0]) {
+                                handleIdUpload(application._id, idx, e.target.files[0]);
+                              }
+                            }}
+                            style={{ display: 'none' }}
+                          />
+                        </label>
+                      )}
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+
           {application.status === 'rejected' && application.rejectionReason && (
             <div className="rejection-reason">
               <strong>Rejection Reason:</strong>
               <p>{application.rejectionReason}</p>
             </div>
           )}
+
+          {/* Action Buttons */}
+          <div className="application-actions">
+            {application.status === 'pending' && (
+              <button 
+                className="cancel-btn"
+                onClick={() => handleCancelApplication(application._id)}
+              >
+                Cancel Application
+              </button>
+            )}
+            {application.status === 'accepted' && application.paymentStatus !== 'paid' && (
+              <>
+                <button 
+                  className="pay-btn"
+                  onClick={() => handlePayFee(application._id)}
+                >
+                  Pay Fee ({application.participationFee} EGP)
+                </button>
+                <button 
+                  className="cancel-btn"
+                  onClick={() => handleCancelApplication(application._id)}
+                >
+                  Cancel Application
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
     );
